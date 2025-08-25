@@ -1,0 +1,305 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+use App\Models\StateImplementingAgencyUser;
+use DB,Auth;
+class Consumer extends Authenticatable
+{
+    use Notifiable;
+    protected $fillable = [
+                    'installer_id',
+                    'consumer_id',
+                    'consumer_old_id',
+                    'customer_type',
+                    'beneficiary_id',
+                    'name',
+                    'email',
+                    'house_no',
+                    'village',
+                    'post',
+                    'block',
+                    'panchayat',
+                    'localbody_type',
+                    'ward_no',
+                    'sub_district_id',
+                    'district_id',
+                    'state_id',
+                    'type',
+                    'phone',
+                    'aadhar_no',
+                    'category',
+                    'slurry_filter_unit',
+                    'cattle_available',
+                    'number_of_cattle',
+                    'toilet_linked',
+                    'existing_biogas_plant',
+                    'subsidy_availed',
+                    'bank_loan',
+                    'lpg_connection',
+                    'purpose_biogas',
+                    'feedback_code',
+                    'feedback_remarks',
+                    'comment',
+                    'date_of_reg',
+                    'picture',
+                    'is_approved',
+                    'final_submission',
+                    'authorized',
+                    'status',
+                    'sna_remarks',
+                    'mnre_remarks_by_sna',
+                    'status_by_mnre',
+                    'upload_file_by_mnre_report',
+                    'remarks_by_mnre_report',
+                    'created_at',
+                    'updated_at',
+                ];
+
+                 public function __construct() {
+       
+    }
+
+    public static function getAll($state = null, $status = null, $priority = null)
+    {
+        $query = self::select('consumers.*', 'states.name as state', 'installers.name as installer', 'installations.priority', 'installations.id as installationId')
+                        ->join('states', 'states.code', 'consumers.state_id')            
+                        ->leftjoin('installers', 'installers.id', 'consumers.installer_id')
+                        ->leftjoin('installations', 'installations.consumer_id', 'consumers.id');
+            //  dd($query);
+        switch($status){
+            case 'approved': $query->where('consumers.is_approved', 1); break;
+            case 'rejected': $query->where('consumers.is_approved', 0); break;
+            case 'pending': $query->whereNull('consumers.is_approved'); break;
+        }
+        
+
+        if($priority)
+            $query->where('installations.priority', $priority);
+
+        if($state !== null)
+            $query->where('consumers.state_id', $state);
+
+
+        $query->orderby('consumers.updated_at', 'DESC');
+
+        return $query->get();
+        
+    }
+
+    public static function getById($state = null, $status = null, $id)
+    {
+
+        $query = self::select(
+                        'consumers.*',
+                        'sub_districts.name as sub_district',
+                        'districts.name as district',
+                        'states.name as state',
+                        'blocks.name as block',
+                        'villages.name as village',
+                        'localbodies.localbody_name as panchayat',
+                        'wards.ward_name as ward',
+                        'installers.name as installer',
+                        'installations.installer_id as installerId',
+                        'installations.priority',
+                        'installations.id as installationId'
+                    )
+                    ->leftjoin('sub_districts', 'sub_districts.code', 'consumers.sub_district_id')
+                    ->leftjoin('districts', 'districts.code', 'consumers.district_id')
+                    ->leftjoin('states', 'states.code', 'consumers.state_id')
+                    ->leftjoin('blocks', 'blocks.code', 'consumers.block')
+                    ->leftjoin('villages', 'villages.code', 'consumers.village')
+                    ->leftjoin('localbodies', 'localbodies.code', 'consumers.panchayat')
+                    ->leftjoin('wards','wards.code','consumers.ward_no')
+                    ->leftjoin('installers', 'installers.id', 'consumers.installer_id')
+                    ->leftjoin('installations', 'installations.consumer_id', 'consumers.id')
+                    ->where('consumers.id', $id);
+        if($status == 'approved'){
+            $query->where('consumers.is_approved', 1);
+        }
+
+        if($state !== null){
+            $query->where('consumers.state_id', $state);
+        }
+       
+        return $query->first();
+    }
+    static function getSmallBiogasData($state = null, $status = null, $customer_type = null,$siaState=null){
+        
+        $user_state_id = $siaState;
+        $user_id=Auth::user()->id;
+        if($user_state_id==100)
+        {
+          $query = self::select('consumers.*','states.name as state_name')
+                    ->leftjoin('states','states.code','consumers.state_id');
+                   
+                   
+       }else{
+        $query = self::select('consumers.*','states.name as state_name')
+                    ->join('states','states.code','consumers.state_id');
+                }
+        switch($status){
+            case '1': $query->where('consumers.status', 1); break;
+            case '2': $query->where('consumers.status', 2); break;
+            case '3': $query->where('consumers.status', 3); break;
+            case '4': $query->where('consumers.status', 4); break;
+            case '0': $query->where('consumers.status', 0); break;
+        }
+            //$query->where('customer_type', 'new');
+            $query->where('consumers.final_submission', '1');
+       
+          
+        if($customer_type)
+        {
+            $query->where('consumers.customer_type', $customer_type);
+        }
+        if($user_state_id!=100)
+        {
+        if($state != '')
+            { 
+            $query->where('consumers.state_id', $state);
+        }
+        if(is_array($user_state_id))
+            {
+
+            $query->whereIn('consumers.state_id',$user_state_id);
+        }
+    }
+        
+        $query->orderby('consumers.updated_at', 'DESC');
+        return  $query->get();    
+    }
+    static function getSmallBiogasDataOld($state = null, $status = null, $customer_type = null){
+        $user_state_id = Auth::user()->state_id;
+        $query = self::select('consumers.*','states.name as state_name')
+                    ->leftjoin('states','states.code','consumers.state_id');
+        switch($status){
+            case '1': $query->where('consumers.status', 1); break;
+            case '2': $query->where('consumers.status', 2); break;
+            case '3': $query->where('consumers.status', 3); break;
+            case '4': $query->where('consumers.status', 4); break;
+            case '0': $query->where('consumers.status', 0); break;
+        }
+            $query->where('customer_type', 'old');
+        if($state != '')
+            { 
+            $query->where('consumers.state_id', $state);
+        }        
+        if($user_state_id != '')
+            { 
+            $query->where('consumers.state_id', $user_state_id);
+        }
+        $query->orderby('consumers.updated_at', 'DESC');
+        return  $query->get();    
+    }
+    public static function smallgetById($id){
+        
+        $data=self::select('consumers.*','states.name as state_name','districts.name as district_name','sub_districts.name as sub_districts_name','blocks.name as blocks_name','villages.name as village_name'
+        ,'localbodies.localbody_name as localbody_name','wards.ward_name')
+        ->leftjoin('states','states.code','consumers.state_id')
+        ->leftjoin('districts','districts.code','consumers.district_id')
+        ->leftjoin('sub_districts','sub_districts.code','consumers.sub_district_id')
+        ->leftjoin('blocks','blocks.code','consumers.block')
+        ->leftjoin('villages','villages.code','consumers.village')
+        ->leftjoin('localbodies','localbodies.code','consumers.panchayat')
+        ->leftjoin('wards','wards.code','consumers.ward_no')
+        ->where('consumers.id',$id);
+        return $data->first();
+    }
+    public static function getBeneficiaryById($id){
+        
+        $data=self::select('consumers.*','states.name as state_name','districts.name as district_name','sub_districts.name as sub_districts_name','blocks.name as blocks_name','villages.name as village_name'
+        ,'localbodies.localbody_name as localbody_name','wards.ward_name')
+        ->leftjoin('states','states.code','consumers.state_id')
+        ->leftjoin('districts','districts.code','consumers.district_id')
+        ->leftjoin('sub_districts','sub_districts.code','consumers.sub_district_id')
+        ->leftjoin('blocks','blocks.code','consumers.block')
+        ->leftjoin('villages','villages.code','consumers.village')
+        ->leftjoin('localbodies','localbodies.code','consumers.panchayat')
+        ->leftjoin('wards','wards.code','consumers.ward_no')
+        ->leftjoin('beneficiary', 'beneficiary.id', 'consumers.beneficiary_id')
+        ->where('consumers.id',$id);
+         return $data->first();
+    }
+    public static function getSmallBiogasDataReport($status = null,$from_date = null,$to_date = null){
+       
+        $user_state_id = Auth::user()->state_id;
+          $user_id = Auth::user()->id;
+        $query = self::select('consumers.*','installers.name as installer_name')->whereIn('consumers.status',[1,4]);
+        $query->where('consumers.state_id',$user_state_id);
+        $query->leftjoin('installers','installers.id','consumers.installer_id');
+        switch($status){
+            case '1': $query->where('consumers.status', 1); break;
+            case '4': $query->where('consumers.status', 4); break;
+        }
+        if($from_date != '')
+            { 
+                $from_date =  date('Y-m-d',strtotime($from_date));
+                $from_date=$from_date.' 00:00';
+        }
+     
+        if($to_date != '')
+            { 
+             $to_date =  date('Y-m-d',strtotime($to_date));
+             $to_date=$to_date.' 23:00';
+             $query->whereBetween('consumers.updated_at',[$from_date,$to_date]);
+        }
+          $query->where('consumers.sna_id',$user_id);
+      //  whereBetween
+        $query->orderby('consumers.updated_at', 'DESC');
+         return $query->get();
+    }
+    public static function getSmallBiogasDataReportMNRE($status = null,$from_date = null,$to_date = null){
+        $user_state_id = Auth::user()->state_id;
+        $query = self::select('consumers.*')->where('consumers.status',4);
+        //$query->where('consumers.report_send_mnre',1);
+        switch($status){
+            case '1': $query->where('consumers.status', 1); break;
+            case '4': $query->where('consumers.status', 4); break;
+        }
+        if($from_date != '')
+            { 
+                $from_date =  date('Y-m-d',strtotime($from_date));
+               $from_date=$from_date.' 00:00';
+               // $query->where('consumers.updated_at','>=',$from_date);
+        }
+        if($to_date != '')
+            { 
+                $to_date =  date('Y-m-d',strtotime($to_date));
+             $to_date=$to_date.' 23:00';
+           // $query->where('consumers.updated_at','<=',$to_date);
+
+             $query->whereBetween('consumers.updated_at',[$from_date,$to_date]);
+        }
+      //  whereBetween
+        $query->orderby('consumers.updated_at', 'DESC');
+         return $query->get();
+    }
+    
+    public static function getSmallBiogasDataReportPrivew($ids = null){
+       $ids=explode(',',$ids);
+      $data=self::select('consumers.*','states.name as state_name','districts.name as district_name','sub_districts.name as sub_districts_name','blocks.name as blocks_name','villages.name as village_name'
+        ,'localbodies.localbody_name as localbody_name','wards.ward_name')
+        ->leftjoin('states','states.code','consumers.state_id')
+        ->leftjoin('districts','districts.code','consumers.district_id')
+        ->leftjoin('sub_districts','sub_districts.code','consumers.sub_district_id')
+        ->leftjoin('blocks','blocks.code','consumers.block')
+        ->leftjoin('villages','villages.code','consumers.village')
+        ->leftjoin('localbodies','localbodies.code','consumers.panchayat')
+        ->leftjoin('wards','wards.code','consumers.ward_no')
+        ->whereIn('consumers.id',$ids);
+       return $data->get()->toArray();
+    }
+     public static function getSNAName($id) {
+      
+      if(Auth::user()->id==$id)   
+      {
+          return 'Self';
+      }else{
+  return StateImplementingAgencyUser::where('id',$id)->value('name');
+ }
+     }
+}

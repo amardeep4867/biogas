@@ -1,0 +1,160 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Notifications\Notifiable;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Auth,DB;
+
+class Installer extends Authenticatable
+{
+    use Notifiable;
+   protected $table = 'installers';
+    protected $guard = 'installer';
+
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var array
+     */
+    protected $fillable = [
+        'installer_id',
+        'name',
+        'address',
+        'state_id',
+        'district_id',
+        'pincode',
+        'bdtc_biogas_training_certificate_no',
+        'phone',
+        'otp',
+        'email',
+        'bdtc_biogas_training_certificate',
+        'picture',
+        'website',
+        'company_reg_no',
+        'installation_experiance',
+        'installed_plants',
+        'password',
+        'date_of_reg'
+    ];
+
+    /**
+     * The attributes that should be hidden for arrays.
+     *
+     * @var array
+     */
+    protected $hidden = [
+        'remember_token','created_at','update_at'
+    ];
+
+    public static function getAll($name = NULL, $installer_id = NULL, $phone = NULL, $status = NULL)
+    {
+      
+        $query = self::select('installers.*', 'states.name as state')
+                        ->join('states', 'states.code', 'installers.state_id');
+
+//        if(Auth::getDefaultDriver() == 'state-implementing-agency'){
+//            $query->leftjoin('sia_installers_association', function ($join) {
+//                            $join->on('sia_installers_association.installer_id', 'installers.id')
+//                                ->where('sia_installers_association.state_implementing_agency_user_id', Auth::id());
+//                        });
+//        }
+//        elseif(Auth::getDefaultDriver() == 'mnre' || Auth::getDefaultDriver() == 'localbody'){
+//            $query->leftjoin('sia_installers_association', 'sia_installers_association.installer_id', 'installers.id');
+//            switch($status){
+//                case 'ASSO':
+//                    $query->where('sia_installers_association.status', '!=', NULL);
+//                break;
+//                case 'PEND':
+//                    $query->where('sia_installers_association.status', NULL);
+//                break;
+//            }
+//        }
+
+    
+        if($name !== null){
+            $query->where('installers.name', $name);
+        }
+        if($installer_id !== null){
+            $query->where('installers.installer_id', $installer_id);
+        }
+      
+        if($phone !== null){
+            $query->where('installers.phone', $phone);
+        }
+       
+        if($status !== null && $status !== 'ALL'){
+            $query->where('installers.blacklist', $status);
+        }
+        $query->orderBy('installers.updated_at', 'DESC');
+        
+        
+     return $query->get();
+    }
+
+    public static function getById($state = null, $installerId)
+    {
+        $query = self::select('installers.*', 'states.name as state')
+                        ->join('states', 'states.code', 'installers.state_id')            
+                       // ->leftjoin('sia_installers_association', function ($join) {
+                          //  $join->on('sia_installers_association.installer_id', 'installers.id')
+                           //     ->where('sia_installers_association.state_implementing_agency_user_id', Auth::id());
+                        //})
+                        
+                        ->where('installers.id', $installerId);
+
+        if($state !== null){
+            $query->where('installers.state_id', $state);
+        }
+
+        return $query->first();
+    }
+
+    public static function getUserProfile($userId)
+    {
+        $installer = self::select('installer_id','name','address','phone as mobile_number','email','state_id','district_id','pincode','website','company_reg_no','bdtc_biogas_training_certificate_no','picture','bdtc_biogas_training_certificate')->where('id', $userId)->first();
+        $imageUrl = 'public/images/installers/'.$installer->installer_id.'/picture/'.$installer->picture;
+        $installer->picture = !empty($installer->picture) ? url($imageUrl) : NULL;
+        $certificateUrl = 'public/images/installers/'.$installer->installer_id.'/certificate/'.$installer->bdtc_biogas_training_certificate;
+        $installer->bdtc_biogas_training_certificate = !empty($installer->bdtc_biogas_training_certificate) ? url($certificateUrl) : NULL;
+        return $installer;
+    }
+
+    public function sendPasswordResetNotification($token){
+        Mail::send('emails.resetPassword', [
+            'name'      => $this->name,
+            'reset_url'     => route('password.reset', ['token' => $token, 'email' => $this->email, 'type' => 'INSTALLER']),
+        ], function($message){
+            $message->subject('Reset Password Request');
+            $message->to($this->email);
+        });
+    }
+    public static function getAllSNAInstaller(){
+         $user_state_id = Auth::user()->state_id;
+        $query = self::select('installers.*')
+                       ->join('states', 'states.code', 'installers.state_id')
+                       ->where('installers.state_id', $user_state_id);
+                        return $query->get();
+    }
+     public static function getByIdInstaller($installerId)
+    {
+        $query = self::select('installers.*', 'states.name as state','programs.name as program_name','districts.name as district')
+                        ->leftjoin('programs', 'programs.id', 'installers.program_id')
+                        ->leftjoin('states', 'states.code', 'installers.state_id')
+                        ->leftjoin('districts', 'districts.code', 'installers.district_id')   
+                        ->where('installers.id', $installerId);
+        return $query->first();
+    }
+    public static function getAllApplication($installerId)
+    {
+        $query = self::select('installers.*', 'states.name as state','programs.name as program_name','districts.name as district')
+                        ->leftjoin('programs', 'programs.id', 'installers.program_id')
+                        ->leftjoin('states', 'states.code', 'installers.state_id')
+                        ->leftjoin('districts', 'districts.code', 'installers.district_id')   
+                        ->where('installers.id', $installerId);
+        return $query->first();
+    }
+}

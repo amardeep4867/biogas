@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Response;
+
+class CORS
+{
+    /**
+     * Handle an incoming request.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @param  \Closure  $next
+     * @return mixed
+     */
+    public function handle($request, Closure $next)
+    {
+        if(in_array(request()->segment(3), ['get-document','get-public-image'])){
+            return $next($request);
+        }
+        // ALLOW OPTIONS METHOD
+        // http://10.246.24.71/biogas/
+        $headers = [
+            'Access-Control-Allow-Origin' => '*',
+            'Access-Control-Allow-Methods'=> 'POST, GET, OPTIONS',
+            'Access-Control-Allow-Headers'=> 'Content-Type, authorizationtoken',
+            'X-Content-Type-Options'=> 'nosniff'
+        ];
+        if($request->getMethod() == "OPTIONS") {
+            return Response::make('OK', 200, $headers);
+        }
+
+        $response = $next($request);
+        foreach($headers as $key => $value)
+            $response->header($key, $value);
+                    
+        return $response;
+    }
+}

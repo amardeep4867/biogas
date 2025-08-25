@@ -1,0 +1,1 @@
+Thank you for registering with MNRE. Your OTP for registration is {{$otp}}

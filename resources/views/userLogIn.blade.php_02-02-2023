@@ -1,0 +1,161 @@
+@extends('layouts.masters.home')
+@section('content')
+<section class="bio_login_section">
+    <div class="container">
+        <div class="row pt-5 pb-5">
+             @include('layouts.partials.backend._flash')
+            <div class="col-lg-3 col-md-2"></div>
+            <div class=" col-lg-6 col-md-8 biogas_login_form mt-5 mb-5">
+                
+                <div class="row">
+                    <div class="col-lg-5 col-md-5 left_blk">
+                        <div class="user_pswrd_icn sandesh_app"><a href="{{url('sandeshapp')}}" target="_blank"><img src="{{ URL::asset('public/images/sandes_app_img.png') }}" class="img-fluid"></a></div>
+                    </div>
+                    <div class="col-lg-7 col-md-7 right_blk pt-4 pb-5">
+                        
+                        @if(session()->has('message'))
+                        <div class="alert alert-success">
+                            {{ session()->get('message') }}
+                        </div>
+                        @endif
+                        <h2 style="text-align: center;font-weight: 600;">Beneficiary Login</h2>
+                        <span id="msg" style="color:green"></span>
+                        <form id="formLogin" action="{{ route('login') }}" method="POST" autocomplete="off">
+                            {{ csrf_field() }}
+                            <div class="mb-4 mt-3">
+                                <div class="input-group mb-3 input-group-lg">
+                                    <input placeholder="Mobile number" type="text" id="number" name="contact_number"
+                                        class="form-control" value="{{old('contact_number')}}">
+                                    <span class="input-group-text"><i class="fa-solid fa-user"></i></span>
+                                </div>
+                            </div>
+                            <div class="mb-4">
+
+                                <div class="input-group mb-3 input-group-lg" id="otpText" style="display:none">
+                                    <input placeholder="Enter OTP" name="otp" id="enterOTP" type="text"
+                                        class="form-control">
+                                    <span class="input-group-text"><i class="fa-solid fa-key"></i></span>
+                                </div>
+                            </div>
+                            <div>
+                @if(count($errors))
+                <div class="alert alert-danger alert-validations text-center">
+                    @foreach ($errors->all() as $error)
+                    <span class="fs12">{{ $error }}</span><br>
+                    @endforeach
+                </div>
+                @endif
+            </div>
+                     
+                            @if(!env('DEV_ENVIRONMENT'))
+                            <div class="col-sm-12 p-0">
+                                <div class="captcha login-captcha col-sm-12">
+                                    <?php echo captcha_img('flat'); ?>
+                                    <i id="refresh-captcha" class="fa fa-refresh pull-right captcha-refresh"
+                                        aria-hidden="true"></i>
+                                    <div class="clearfix"></div>
+                                    <input type="text" id="captcha-input" class="form-control " name="captcha"
+                                        placeholder="Captcha" required>
+                                </div>
+                            </div>
+                            @else
+                            <span class="req fs12 d-flex justify-content-center">Application is in DEV MODE, captcha disabled</span>
+                            @endif
+                            <div class="d-grid">
+                                <button type="button" class="btn btn-success btn-lg" id="otpSend"
+                                    onclick="loginOtp()">Send
+                                    OTP</button>
+
+                                <button type="button" id="otpverify" style="display:none" class="btn btn-success btn-lg"
+                                    onclick="userOTPVerified()">Verify OTP</button>
+                                <button type="submit" id="submitted" style="display:none"
+                                    class="btn btn-success btn-lg">Submit</button>
+                            </div>
+                            <input type="hidden" name="user_type" value="BENEFICIARY">
+                        </form>
+                    </div>
+                </div>
+            </div>
+            <!-- <div class="col-md-3"></div> -->
+        </div>
+    </div>
+</section>
+@endsection
+@section('scripts')
+<script src="{{asset('public/js/custom.js')}}"></script>
+<script>
+
+$(function() {
+   
+    $('#refresh-captcha').click(function() {
+        let captcha_array = $('.captcha > img').attr('src').split('?');
+        let new_captcha = captcha_array[0] + '?' + makeid(8);
+        $('.captcha > img').attr('src', new_captcha);
+    });
+    
+})
+
+function loginOtp() {
+    var number = $('#number').val();
+    if (number == '') {
+        alert('Please enter Mobile number');
+        return false;
+    }
+    if (number) {
+        $.ajax({
+            type: 'GET',
+            url: baseUrl + '/ajax/login-otp/' + number,
+            success: function(data) {
+                if (data.status == 'success') {
+                    $("#otpSend").hide();
+                    $("#otpverify").show();
+                    $("#otpText").show();                    
+                    $('#msg').html(data.massage);
+                } else {
+                    alert(data.massage);
+                }
+            }
+        });
+    }
+}
+
+function userOTPVerified() {
+    var number = $('#number').val();
+    var otp = $('#enterOTP').val();
+    if (number == '') {
+        alert('Please enter Mobile number');
+        return false;
+    }
+    if (otp == '') {
+        alert('Please enter Valid OTP');
+        return false;
+    }
+    if (otp) {
+        $.ajax({
+            type: 'GET',
+            url: baseUrl + '/ajax/user-verify-otp/' + number + '/' + otp,
+            //data: 'state_id=' + stateID,
+            success: function(data) {
+                if (data.status == 'success') {
+                    //alert(data.massage);
+                    $("#otpverify").hide();
+                    $("#submitted").show();
+                    $('#msg').html(data.massage);
+                } else {
+                    alert(data.massage);
+                }
+            }
+        });
+    }
+}
+</script>
+@endsection
+@section('styles')
+<style>
+label.error {
+    bottom: initial;
+    right: 0px;
+    top: 35px;
+}
+</style>
+@endsection

@@ -1,0 +1,1552 @@
+<?php
+
+namespace App\Http\Controllers\Backend\SIA;
+
+use Illuminate\Http\Request;
+use App\Models\State;
+use App\Models\Program;
+use App\Traits\General;
+use App\Models\Consumer;
+use App\Models\District;
+use App\Models\Inspector;
+use App\Models\Installer;
+use App\Models\SubDistrict;
+use App\Models\Installation;
+use App\Models\AuditTrail;
+use App\Models\InstallationReviewLog;
+use App\Models\BiogasModel;
+use App\Models\InstallationCapacity;
+use App\Models\LocalbodyUser;
+use App\Models\Beneficiary;
+use App\Models\Inspection;
+use App\Models\StateImplementingAgencyUser;
+use App\Models\MaintenanceRegistry;
+use App\Models\SiaInspectorAssociation;
+use App\Models\SiaInstallerAssociation;
+use App\Http\Controllers\Controller;
+use App\Utils\Dictionary;
+use App\Utils\Dashboard;
+use App\Utils\FormValidator;
+use App\Utils\EmailSmsNotifications;
+use App\Models\ConsumerLog;
+use App\Models\mediumBiogasPlantBelow10KW;
+use App\Models\mediumBiogasPlantAbove10KW;
+use App\Models\MediumPlantBelowLog;
+use App\Models\MediumBiogasPlantAbove10KWLog;
+use App\Models\PasswordHistoryLog;
+use DB, URL, Auth, Hash, Storage,Validator, Config, Gate;
+
+
+class MainController extends Controller
+{
+    use General;
+
+    public function __construct()
+    {
+        $this->emailSmsNotifications = new EmailSmsNotifications();
+    }
+
+    public function index()
+    {
+        $dashboard = new Dashboard();
+        $data = $dashboard->getSIADashboardData();
+        /*************************Audit Trail Start**********************************/
+        $auditData = array('action_type'=>'1','description'=>'User viewed Dashboard  ','user_type'=>'2');
+        $this->auditTrail($auditData);
+        /*************************Audit Trail Start**********************************/
+        return view('backend.state-implementing-agency.dashboard', compact('data'));
+    }
+
+    public function localbodyList(Request $request)
+    {
+        $localbodyUsers = LocalbodyUser::getAll(Auth::user()->state_id);
+        return view('backend.common.localbodyList', compact('localbodyUsers'));
+    }
+
+    public function localbodyDetail(Request $request, $id)
+    {
+        $id = base64_decode($id);
+        $localbodyUser = LocalbodyUser::getById(null, $id);
+        if(Gate::denies('localbodydetail', $localbodyUser)){ abort(403); }
+
+        $stateImplementingAgencyUsers = StateImplementingAgencyUser::getAll();
+        $programs = Program::all();
+        $states = State::all();
+        $editable = 'disabled';
+        return view('backend.mnre.createLocalbody', compact('localbodyUser', 'stateImplementingAgencyUsers', 'programs', 'states', 'editable'));
+    }
+
+    public function localbodyEdit(Request $request, $id)
+    {
+
+        $id = base64_decode($id);
+        $localbodyUser = LocalbodyUser::getById(null, $id);
+        if(Gate::denies('localbodydetail', $localbodyUser)){ abort(403); }
+
+        $stateImplementingAgencyUsers = StateImplementingAgencyUser::getAll();
+        $programs = Program::all();
+        $states = State::all();
+        return view('backend.mnre.createLocalbody', compact('localbodyUser', 'stateImplementingAgencyUsers', 'programs', 'states'));
+    }
+    public function installerList(Request $request)
+    {
+        $state = NULL; $status = NULL; $filters=[];
+        if($request->isMethod('post')){
+            if(!empty($request->filter['state'])) $state = $request->filter['state'];
+            if(!empty($request->filter['status'])) $status = $request->filter['status'];
+            $filters = $request->filter;
+        }
+        $installers = Installer::getAll($state, $status);
+        $states = State::all();
+        return view('backend.common.installerList', compact('installers', 'states', 'filters'));
+    }
+
+
+    public function createInstaller(Request $request)
+{
+
+   
+        if($request->isMethod('get')){
+            $states = State::all();
+            $programs = Program::all();
+            /*************************Audit Trail Start**********************************/
+            $auditData = array('action_type'=>'1','description'=>'User Viewed  Create Installer ','user_type'=>'1');
+            $this->auditTrail($auditData);
+            /*************************Audit Trail Start**********************************/
+            return view('backend.state-implementing-agency.createInstaller', compact('states', 'programs'));
+        }
+        if($request->isMethod('post')){
+
+         $validatedData=$request->validate([
+                'program_id'=>'required|numeric|gt:0',
+                'name'=>'required|regex:/^[a-zA-Z ]+$/u',
+                'category'=>'required|regex:/^[a-zA-Z ]+$/u',
+                'address'=>'required',
+                'state_id'=>'required|numeric|gt:0',
+                'district_id'=>'required|numeric|gt:0',
+                'pincode'=>'required|regex:/\b\d{6}\b/',
+                'contact_person'=>'required|regex:/^[a-zA-Z ]+$/u',
+                'phone'=>'required|numeric|digits:10',
+                'email'=>'required|email',
+                'aadhar_no'=>'required',
+                'bdtc_biogas_training_certificate_no'=>'required',
+                'installation_experiance'=>'required|numeric',
+                'installed_plants'=>'required|numeric',
+                'bank_name'=>'required|regex:/^[a-zA-Z ]+$/u',
+                'branch_address'=>'required',
+                'account_no'=>'required|numeric|gt:0',
+                'account_type'=>'required|regex:/^[a-zA-Z ]+$/u',
+                'ifsc_code'=>'required',
+                'branch_code'=>'required',
+                'micr_code'=>'required',
+            ]);
+       
+         
+        $dataArray = [
+            'program_id' => $request->program_id,
+            'name' => $request->name,
+            'category' => $request->category,
+            'address' => $request->address,
+            'state_id' => $request->state_id,
+            'district_id' => $request->district_id,
+            'pincode' => $request->pincode,
+            'bdtc_biogas_training_certificate_no' => $request->bdtc_biogas_training_certificate_no,
+            'bank_name' => $request->bank_name,
+            'branch_address' => $request->branch_address,
+            'account_no' => $request->account_no,
+            'account_type' => $request->account_type,
+            'ifsc_code' => $request->ifsc_code,
+            'branch_code' => $request->branch_code,
+            'micr_code' => $request->micr_code,
+            'contact_person' => $request->contact_person,
+            'phone' => $request->phone,
+            'short_info' => $request->short_info,
+            'comment' => $request->comment,
+            'email' => $request->email,
+        ];
+            $remF5= substr($request->aadhar_no,14);
+            $remL5= substr($remF5, 0, -5);
+            $dataArray['aadhar_no']=trim($remL5);
+            $dataArray['website'] = $request->website;
+            $dataArray['company_reg_no'] = $request->company_reg_no;
+            $dataArray['installation_experiance'] = $request->installation_experiance;
+            $dataArray['installed_plants'] = $request->installed_plants;
+
+        if(!$request->has('id')){           
+            $validation = Validator::make($request->all(), [
+                'email' => 'required|email|unique:installers',
+                //'bdtc_biogas_training_certificate' => 'file|mimes:pdf',
+                //'picture' => 'image'
+            ]);
+
+            if($validation->fails())
+                return redirect()->back()->withInput()->with("error","Some invalid entries!");
+
+            $uniqueId = $this->generateIdForStakeholders('INT', $dataArray['state_id']);
+            $dataArray['installer_id'] = $uniqueId;
+
+            if($request->hasFile('bdtc_biogas_training_certificate')){
+                $file = $request->file('bdtc_biogas_training_certificate');
+                $filename = time() . '.' . $file->getClientOriginalExtension();
+                $destinationPath = public_path() . '/images/installers/'.$uniqueId.'/certificate/';
+                $file->move($destinationPath, $filename);
+                $dataArray['bdtc_biogas_training_certificate'] = $filename;
+            }
+            if($request->hasFile('picture')){
+                $file = $request->file('picture');
+                $filename = time() . '.' . $file->getClientOriginalExtension();
+                $destinationPath = public_path() . '/images/installers/'.$uniqueId.'/picture/';
+                $file->move($destinationPath, $filename);
+                $dataArray['picture'] = $filename;
+            }
+            
+            $password = $this->generateRandomString(10);
+            $dataArray['password'] = bcrypt($password);
+            $dataArray['date_of_reg'] = date('Y-m-d');
+
+            $installer = Installer::create($dataArray);
+            if($installer){
+                $this->emailSmsNotifications->notifyInstallerRegistration($dataArray['email'], $password, $uniqueId, $dataArray['name'], $dataArray['phone']);
+                /*************************Audit Trail Start**********************************/
+                $auditData = array('action_type'=>'2','description'=>'User Create new Installer User','user_type'=>'1');
+                $this->auditTrail($auditData); 
+                /*************************Audit Trail Start**********************************/
+                return redirect('state-implementing-agency/installer-list')->with("status","Installer added successfully !");
+            }
+        }
+        else{
+            
+            $installer = Installer::where('id', $request->id)->first();
+            if($request->hasFile('bdtc_biogas_training_certificate')){
+                $file = $request->file('bdtc_biogas_training_certificate');
+                $filename = time() . '.' . $file->getClientOriginalExtension();
+                $destinationPath = public_path() . '/images/installers/'.$installer->installer_id.'/certificate/';
+                if(file_exists($destinationPath.$installer->bdtc_biogas_training_certificate)){
+                    @unlink($destinationPath.$installer->bdtc_biogas_training_certificate);
+                }
+                $file->move($destinationPath, $filename);
+                $dataArray['bdtc_biogas_training_certificate'] = $filename;
+            }
+            if($request->hasFile('picture')){
+                $file = $request->file('picture');
+                $filename = time() . '.' . $file->getClientOriginalExtension();
+                $destinationPath = public_path() . '/images/installers/'.$installer->installer_id.'/picture/';
+                if(file_exists($destinationPath.$installer->picture)){
+                    @unlink($destinationPath.$installer->picture);
+                }
+                $file->move($destinationPath, $filename);
+                $dataArray['picture'] = $filename;
+            }
+            $installer = Installer::where('id', $request->id)->update($dataArray);
+            /*************************Audit Trail Start**********************************/
+            $auditData = array('action_type'=>'1','description'=>'User Updated Create Installer ','user_type'=>'1');
+            $this->auditTrail($auditData);
+            /*************************Audit Trail Start**********************************/
+            return redirect('state-implementing-agency/installer-list')->with("status","Installer updated successfully !");
+        }
+}
+}
+    public function installerDetail(Request $request, $id)
+    {
+        $id = base64_decode($id);
+        $installer = Installer::getById(null, $id);
+
+        $programs = Program::all();
+        $states = State::all();
+        $editable = 'disabled';
+        return view('backend.mnre.createInstaller', compact('installer', 'programs', 'states', 'editable'));
+    }
+
+    public function installerEdit(Request $request, $id)
+    {
+
+        $id = base64_decode($id);
+        $installer = Installer::getById(null, $id);
+        $districts=District::where('state_code',$installer->state_id)->get();
+       
+        //if(Gate::denies('installerEdit', $installer)){ abort(403); }
+
+        $programs = Program::all();
+        $states = State::all();
+        //$editable = 'disabled';
+        $editable = '';
+        return view('backend.state-implementing-agency.createInstaller', compact('installer', 'programs', 'states','editable','districts'));
+    }
+
+    public function installerAssociation($id)
+    {
+        $id = base64_decode($id);
+        try {
+            SiaInstallerAssociation::insert(['state_implementing_agency_user_id' => Auth::id(),'installer_id' => $id, 'status' => 1]);
+            $this->emailSmsNotifications->notifyInstallerAssociation(Auth::id(), $id);
+            return redirect()->back()->with("status","Installers Associated successfully !");
+        } 
+        catch (\Exception $e) {
+            return redirect()->back()->with("error","Server Error !");
+        }
+    }
+
+    public function installerBlacklist(Request $request, $id)
+    {
+        $id = base64_decode($id);
+        try {
+            SiaInstallerAssociation::where([['state_implementing_agency_user_id', Auth::id()],['installer_id', $id]])
+                                    ->update(['status' => $request->blacklist]);
+            
+            if($request->blacklist == '1')
+                return redirect()->back()->with("status","Installer blacklisted successfully !");
+
+            return redirect()->back()->with("status","Installer removed from blacklist successfully !");
+        } 
+        catch (\Throwable $th) {
+            return redirect()->back()->with("error","Server error !");
+        }
+    }
+
+    public function inspectorList(Request $request)
+    {
+        $status = NULL; $filters=[];
+        if($request->isMethod('post')){
+            if(!empty($request->filter['status'])) $status = $request->filter['status'];
+            $filters = $request->filter;
+        }
+        $states = State::all();
+        $inspectors = Inspector::getAll(Auth::user()->state_id, $status);
+        return view('backend.common.inspectorList', compact('inspectors','states','filters'));
+    }
+
+    public function inspectorDetail(Request $request, $id)
+    {
+        $id = base64_decode($id);
+        $inspector = Inspector::getById(null, $id);
+        if(Gate::denies('inspectordetail', $inspector)){ abort(403); }
+
+        $programs = Program::all();
+        $states = State::all();
+        $editable = 'disabled';
+        return view('backend.mnre.createInspector', compact('inspector', 'programs', 'states', 'editable'));
+    }
+
+    public function inspectorEdit(Request $request, $id)
+    {
+        $id = base64_decode($id);
+        $inspector = Inspector::getById(null, $id);
+        if(Gate::denies('inspectordetail', $inspector)){ abort(403); }
+
+        $programs = Program::all();
+        $states = State::all();
+        return view('backend.mnre.createInspector', compact('inspector', 'programs', 'states'));
+    }
+
+    public function inspectorAssociation($id)
+    {
+        $id = base64_decode($id);
+        try {
+            SiaInspectorAssociation::insert([
+                'state_implementing_agency_user_id' => Auth::id(),
+                'inspector_id' => $id
+            ]);
+            return redirect()->back()->with("status","Inspectors Associated successfully !");
+        } 
+        catch (\Throwable $th) {
+            if($th->errorInfo[1] == 1062){
+                return redirect()->back()->with("error","One of them inspector already associated !");
+            }
+            return redirect()->back()->with("error","Server Error !");
+        }
+    }
+
+    public function inspectorBlacklist(Request $request, $id)
+    {
+        $id = base64_decode($id);
+        try {
+            Inspector::where('id', $id)->update([
+                'blacklist' => $request->blacklist
+            ]);
+            if($request->blacklist == '1'){
+                return redirect()->back()->with("status","Inspector blacklisted successfully !");
+            }
+            return redirect()->back()->with("status","Inspector removed from blacklist successfully !");
+        } catch (\Throwable $th) {
+            return redirect()->back()->with("error","Server error !");
+        }
+    }
+
+    public function consumerList(Request $request)
+    {
+        $status = NULL; $priority = NULL; $filters=[];
+        if($request->isMethod('post')){
+            if(!empty($request->filter['status'])) $status = $request->filter['status'];
+            if(!empty($request->filter['priority']) && $request->filter['priority'] != 'All') $priority = $request->filter['priority'];
+            $filters = $request->filter;
+        }
+        $consumers = Consumer::getAll(Auth::user()->state_id, $status, $priority);
+        return view('backend.common.consumerList', compact('consumers','filters'));
+    }
+
+    public function consumerDetail(Request $request, $id)
+    {
+        $id = base64_decode($id);
+        $consumer = Consumer::getById(null, null, $id);
+        if(Gate::denies('siaconsumers', $consumer)){ abort(403); }
+
+        $consumer['number_of_cattle'] = json_decode($consumer['number_of_cattle'], true);
+        $editable = 'disabled';
+        $installers = SiaInstallerAssociation::getAssociatedInstallers(Auth::id());
+        return view('backend.common.consumerDetail', compact('consumer', 'editable','installers'));
+    }
+
+    public function consumerRequestApproval(Request $request, $id)
+    {
+        $id = base64_decode($id);
+        try {
+            Consumer::where('id', $id)->update(['is_approved' => $request->approve,'date_of_reg' => date('d-m-Y')]);
+            $message = '';
+            $consumer = Consumer::where('id', $id)->first();
+            if($request->approve){
+                $data = [
+                    'installation_status' => $consumer->installer_id > 0 ? 2 : 1,
+                    'consumer_id' => $id,
+                    'installer_id' => $consumer->installer_id ?? NULL,
+                    'state_implementing_agency_id' => Auth::id()
+                ];
+                if($consumer->installer_id)
+                    $data['installer_assignment_date'] = date('Y-m-d');
+
+                $installationId = Installation::create($data)->id;
+                $message = 'Consumer request approved successfully';
+                $this->emailSmsNotifications->notifyAcceptanceToCustomer($id);
+
+                if($consumer->installer_id)
+                    $result = $this->emailSmsNotifications->notifyAcceptanceToInstaller($installationId);
+            }
+            else
+                $message = 'Consumer request has been rejected';
+
+            return redirect()->back()->with("status", $message);
+        }
+        catch (\Exception $th) {
+            Log::error($th);
+            return redirect()->back()->with("error", 'Server error !');
+        }
+    }
+
+    public function consumerInstallerAssociation(Request $request, $id)
+    {
+        $id = base64_decode($id);
+        try {
+            $installations = Installation::select('id')->where('consumer_id', $id)->first();
+            Installation::where('consumer_id', $id)->update([
+                'installation_status' => 2,
+                'installer_id' => $request->installer_id,
+                'priority' => $request->priority,
+                'installer_assignment_date' => date('Y-m-d')
+            ]);
+            $result = $this->emailSmsNotifications->notifyAcceptanceToInstaller($installations->id);
+            Consumer::where('id', $id)->update(['installer_id' => $request->installer_id]);
+            return redirect()->back()->with("status","Installer associated with ".$request->priority." priority!");
+        }
+        catch (\Exception $th) {
+            return redirect()->back()->with("error","Server Error !");
+        }
+    }
+
+    public function systems(Request $request)
+    {
+        $state = NULL; $priority = NULL; $status = NULL; $filters=[];
+        if($request->isMethod('post')){
+            if($request->filter['priority'] != 'All'){
+                if(!empty($request->filter['priority'])) $priority = $request->filter['priority'];
+                $filters = $request->filter;
+            }
+            if($request->filter['status'] != '0'){
+                if(!empty($request->filter['status'])) $status = $request->filter['status'];
+                $filters = $request->filter;
+            }
+        }
+        $installations = Installation::getInstallationListing(Auth::user()->state_id, null, null, $priority, $status);
+        $inspectors = SiaInspectorAssociation::getAssociatedInspectors(Auth::id());
+        $states = State::All();
+        $dictionaryHelper = new Dictionary();
+        $priorities = $dictionaryHelper->transformArrayToDictionary(Config::get('constants.priority'));
+        return view('backend.common.systems', compact('installations','inspectors','priorities','states','filters'));
+    }
+
+    public function addEditSystem(Request $request, $id)
+    {
+        $dictionaryHelper = new Dictionary();
+        $id = base64_decode($id);
+        if($request->isMethod('get')){
+            $installation = Installation::getInstallation($id);
+            if(Gate::denies('siainstallations', $installation)){ abort(403); }
+
+            $logs = InstallationReviewLog::getLogs($installation->id);
+            $editableInspector = $editable = 'disabled';
+            $sub_districts = SubDistrict::all();
+            $biogasModels = BiogasModel::getAllBiogasModels();
+            $installationCapacities = InstallationCapacity::getAllInstallationCapacities();
+            $categories = $dictionaryHelper->transformArrayToDictionary(Config::get('constants.categories'));
+            $inspectors = Inspector::getAll(Auth::user()->state_id);
+            $documentCodes = Config::get('constants.documentCodes');
+            $slurry_types = Config::get('constants.slurries');
+            return view('backend.common.createSystem', compact('installation','inspectors','sub_districts','editable',
+                                                                'editableInspector','logs','biogasModels','installationCapacities',
+                                                                'categories','documentCodes','slurry_types'));
+        }
+        elseif($request->isMethod('post')){
+            try {
+                $logId = InstallationReviewLog::create([
+                    'installation_id' => $request->systemId,
+                    'review' => $request->modification,
+                    'docs' => json_encode($request->docs),
+                    'installation_status' => 3,
+                    'created_by' => Auth::id()
+                ]);
+
+                if($logId){
+                    Installation::where('id', $request->systemId)->update(['installation_status' => 3]);
+                    return redirect()->back()->with('status', 'Modification request sent!');
+                }
+            }
+            catch (\Throwable $th) {
+                return redirect()->back()->with('error', 'Modification request failed!');
+            }
+        }
+    }
+
+    public function systemAction(Request $request, $id, $action)
+    {
+        $id = base64_decode($id);
+        try {
+            $review = 'Your installation was '.($action == 'AC' ? 'accepted' : 'rejected');
+            InstallationReviewLog::create([
+                                        'installation_id' => $id,
+                                        'review' => $review,
+                                        'review_type' => 'A',
+                                        'review_action' => $action,
+                                        'docs' => json_encode([]),
+                                        'created_by' => Auth::id(),
+                                    ]);
+
+            if($action == 'AC')
+                $this->emailSmsNotifications->notifyInstallationAcceptance($id);
+
+            Installation::where('id', $id)->update(['installation_status' => $action == 'AC' ? 5 : 11]);
+            return redirect('state-implementing-agency/systems')->with("status", 'Your Action was completed successfully!');
+        }
+        catch (\Exception $e) {
+            return redirect()->back()->with("error", 'Something went wrong, Please try again!');
+        }
+    }
+
+    public function modificationFeedback(Request $request)
+    {
+        try {
+            InstallationReviewLog::create([
+                                        'installation_id' => $request->systemId,
+                                        'review' => $request->modification,
+                                        'review_type' => 'A',
+                                        'review_action' => 'MD',
+                                        'docs' => !empty($request->docs) ? json_encode($request->docs) : json_encode([]),
+                                        'created_by' => Auth::id(),
+                                    ]);
+
+            $docs = !empty($request->docs) ? $request->docs : [];
+            Installation::where('id', $request->systemId)->update(['installation_status' => 6]);
+            $this->emailSmsNotifications->notifySIAFeedbacks($request->systemId, $request->modification, $docs);
+            return redirect('state-implementing-agency/systems')->with("status", 'System modification feedback sent!');
+        }
+        catch (\Exception $e) {
+            return redirect()->back()->with("error", 'Something went wrong, Please try again!');
+        }
+    }
+
+    public function allotInspectorToSystem(Request $request, $id)
+    {
+        $id = base64_decode($id);
+        try {
+            if(!$request->inspector_id){
+                return redirect()->back()->with("error","No inspector selected!");
+            }
+            Installation::where('id', $id)->update(['installation_status' => 7,'inspector_id' => $request->inspector_id,'inspector_assignment_time' => date('Y-m-d')]);
+
+            Inspection::create([
+                'inspector_id' => $request->inspector_id,
+                'installation_id' => $id,
+            ]);
+
+            $this->emailSmsNotifications->notifyInspectorAssignmentToProject($id);
+            return redirect()->back()->with("status","Inspector alloted for system inspection!");
+        }
+        catch (\Exception $e) {
+            return redirect()->back()->with("error","Server Error!");
+        }
+    }
+
+    public function systemFinalAction(Request $request, $id, $action)
+    {
+        $id = base64_decode($id);
+        try {
+            Installation::where('id', $id)->update(['installation_status' => 10, 'approval_date' => date('Y-m-d')]);
+            InstallationReviewLog::create([
+                'installation_id' => $id,
+                'review' => "Your system was approved",
+                'review_type' => 'A',
+                'review_action' => $action,
+                'docs' => json_encode([]),
+                'created_by' => Auth::id()
+            ]);
+            $this->emailSmsNotifications->notifySystemApproval($id);
+            $maintenanceDate = Installation::where('id', $id)->value('onm_routines_schedule');
+            MaintenanceRegistry::createONMRegistry($id, 'PR', $maintenanceDate);
+            return redirect(Auth::getDefaultDriver().'/systems')->with("status", 'System approved!');
+        }
+        catch (\Exception $e) {
+            return redirect()->back()->with("error", 'Server error !');
+        }
+    }
+
+    public function previewDocs($consumerId, $folder, $file, $maintenanceRegistryCode = NULL)
+    {
+        $filePath = 'systems/'.base64_decode($consumerId).'/'.base64_decode($folder);
+        $filePath = empty($maintenanceRegistryCode) ? $filePath.'/'.$file : $filePath.'/'.$maintenanceRegistryCode.'/'.$file;
+        return view('auth.preview', compact('filePath'));
+    }
+
+    public function downloadDoc($consumerId, $folder, $file, $maintenanceRegistryCode = NULL)
+    {
+        $filePath = 'systems/'.base64_decode($consumerId).'/'.base64_decode($folder);
+        $filePath = empty($maintenanceRegistryCode) ? $filePath.'/'.$file : $filePath.'/'.$maintenanceRegistryCode.'/'.$file;
+        return Storage::disk('filestore')->download($filePath);
+    }
+
+    public function editProfile(Request $request)
+    {
+        $user = Auth::user();
+        $states = State::all();
+        if($request->isMethod('get')){
+            return view('backend.state-implementing-agency.editProfile', compact('user', 'states'));
+        }
+
+        $user->state_id = $request->state_id;
+        $user->name = $request->name;
+        $user->phone = $request->phone;
+        $user->contact_person = $request->contact_person;
+        $user->nodal = $request->nodal;
+        $user->address = $request->address;
+        $user->short_info = $request->short_info;
+        $isSaved = $user->save();
+        if($isSaved){
+            return redirect()->back()->with("status","Profile edited successfully !");
+        }
+    }
+
+   public function changePassword(Request $request)
+    {
+        if($request->isMethod('get')){
+            $submitUrl = URL::to('/state-implementing-agency/change-password');
+            return view('backend.common.changePassword', compact('submitUrl'));
+        }
+        
+        $current_password=explode('UCP',$request->current_password);
+        if (!(Hash::check(base64_decode($current_password[1]), Auth::user()->password))) {
+            // The passwords matches
+            return redirect()->back()->with("error","Your current password does not matches with the password you provided. Please try again.");
+        }
+
+        $new_password=explode('UNP',$request->new_password);
+        $new_password_confirmation=explode('UNPC',$request->new_password_confirmation);
+        
+        if(base64_decode($new_password[1])!=base64_decode($new_password_confirmation[1])){
+    
+        $error = 'New Password and Confirm Password not match';
+        /*************************Audit Trail Start**********************************/
+        $auditData = array('action_type'=>'1','description'=>'New Password and Confirm Password not match','user_type'=>'1');
+        $this->auditTrail($auditData);
+        /*************************Audit Trail Start**********************************/
+        
+        return redirect()->back()->with("error", $error);
+    }
+
+        $user_type=Auth::getDefaultDriver();
+        $user_id=Auth::user()->id;
+        $usedPassword=PasswordHistoryLog::where('user_type',$user_type)->where('user_id',$user_id)->where('password',base64_decode($new_password[1]))->first();
+        if ($usedPassword) {        
+           /*************************Audit Trail Start**********************************/
+           $auditData = array('action_type'=>'1','description'=>' SNA User Match Password ','user_type'=>'1');
+           $this->auditTrail($auditData);
+           /*************************Audit Trail Start**********************************/
+                // The passwords matches
+           return redirect()->back()->with("error","This password already used earlier.");
+       }
+
+    
+    
+
+         if(!$this->passwordPolicyTest(base64_decode($new_password[1]))){
+             
+        $error = 'Failed strong password policy!';
+        /*************************Audit Trail Start**********************************/
+        $auditData = array('action_type'=>'1','description'=>'SNA User Test password Policy  ','user_type'=>'1');
+        $this->auditTrail($auditData);
+        /*************************Audit Trail Start**********************************/
+        
+        return redirect()->back()->with("error", $error);
+    }
+
+        if(strcmp(base64_decode($current_password[1]), base64_decode($new_password[1])) == 0){
+       /*************************Audit Trail Start**********************************/
+       $auditData = array('action_type'=>'1','description'=>' SNA User verify condition currunt and new password not same  ','user_type'=>'1');
+       $this->auditTrail($auditData);
+       /*************************Audit Trail Start**********************************/
+                //Current password and new password are same
+       return redirect()->back()->with("error","New Password cannot be same as your current password. Please choose a different password.");
+   }
+
+       //Change Password
+   $user = Auth::user();
+   $user->password = bcrypt(base64_decode($new_password[1]));
+   $user->save();
+   $passwordLog=new PasswordHistoryLog();
+   $passwordLog->user_type = $user_type;
+   $passwordLog->user_id = $user_id;
+   $passwordLog->password = base64_decode($new_password[1]);
+   $passwordLog->created_by = Auth::user()->id;
+   $passwordLog->save();
+   /*************************Audit Trail Start**********************************/
+   $auditData = array('action_type'=>'2','description'=>' MNRE User Inserted new password  ','user_type'=>'1');
+   $this->auditTrail($auditData);
+   /*************************Audit Trail Start**********************************/
+   return redirect()->back()->with("status","Password changed successfully !");
+    }
+
+    
+    public function systemMaintenance(Request $request)
+    {
+        if($request->isMethod('get')){
+            try{
+                $maintenanceSystems = MaintenanceRegistry::getMaintenanceSystems(null, Auth::id());
+                return view('backend.common.maintenance', compact('maintenanceSystems'));
+            }
+            catch(\Exception $e){
+                return redirect()->back()->with("error","Server error !");
+            }
+        }
+    }
+
+    public function maintenanceRecords(Request $request, $id)
+    {
+        $id = base64_decode($id);
+        $installation = Installation::where('installations.id', $id)->join('consumers','consumers.id','installations.consumer_id')->first();
+        if(Gate::denies('siainstallations', $installation)){ abort(403); }
+
+        try {
+            if($request->isMethod('get')){
+                $maintenanceRecords = MaintenanceRegistry::getMaintenanceBySystemId($id);
+                $systemId = $id;
+                return view('backend.common.maintenanceRecords', compact('maintenanceRecords', 'systemId'));
+            }
+
+            MaintenanceRegistry::createONMRegistry($id, $request->type, $request->date, $request->note);
+            return redirect()->back()->with("status","Maintenance requested successfully !");
+        } 
+        catch (\Throwable $th) {
+            return redirect()->back()->with("error","Server error !");
+        }
+    }
+
+    public function maintenanceRecordDetail(Request $request, $id)
+    {
+        $id = base64_decode($id);
+        $record = MaintenanceRegistry::getMaintenanceById($id);
+        if(Gate::denies('siamaintenances', $record)){ abort(403); }
+
+        $record->images = json_decode($record->images);
+        try {
+            if($request->isMethod('get')){
+                $editable = 'disabled';
+                return view('backend.common.maintenanceRegistry', compact('record', 'editable'));
+            }
+
+            $dir_path = 'documents\\systems\\'.$record->consumer_code.'\\maintenance\\'.$record->maintenance_code.'\\';
+            Storage::disk('filestore')->makeDirectory($dir_path);
+            $pictures = array();
+            if(!empty($request->hasFile('images'))){
+                $files = $request->file('images');
+                foreach($files as $file){
+                    $result = $this->uploadFile($file, $dir_path);
+                    array_push($pictures, $result);
+                }
+            }
+
+            $record->update([
+                'images' => json_encode($pictures),
+                'description' => $request->description,
+                'status' => 1
+            ]);
+
+            return redirect()->back()->with("status","System maintenance complete !");
+        } catch (\Throwable $th) {
+            return redirect()->back()->with("error","Server error !");
+        }
+    }
+    //post function main where condition m entry_date ko between use kr apply kiya
+    /******************************25/08/2022************/
+    public function smallBiogasList(Request $request)
+       {
+        
+        $state = NULL; $status = NULL; $customer_type = NULL; $filters=[];
+        // $consumers = Consumer::getAll($state, $status, $priority);
+        if($request->isMethod('post')){
+            if(!empty($request->filter['state']) && $request->filter['state'] != 'All') $state = $request->filter['state'];
+            if($request->filter['status']!=NULL) $status = $request->filter['status'];
+            if(!empty($request->filter['customer_type'])) $customer_type = $request->filter['customer_type'];
+            $filters = $request->filter;
+        }
+
+        $states = State::All();
+        /*************************Audit Trail Start**********************************/
+        $auditData = array('action_type'=>'1','description'=>'User Viewed consumer List  ','user_type'=>'1');
+        $this->auditTrail($auditData);
+        /*************************Audit Trail Start**********************************/
+        $smallBiogasData = Consumer::getSmallBiogasData($state, $status, $customer_type);
+        //getSmallBiogasData y function model m bnaya hai 
+        return view('backend.common.smallBiogasList', compact('smallBiogasData','states','filters'));
+    }
+    public function displaysmallBiogasData(Request $request, $id){
+        $id = base64_decode($id);
+        $consumer = Consumer::smallgetById($id);
+
+        $consumer_log = ConsumerLog::getByIdSNALog($id);
+        ////// audit log
+        $auditData = array('action_type'=>'3','description'=>'View Proposal for Small Biogas Plants','user_type'=>'1');
+        $this->auditTrail($auditData);
+        $consumer['number_of_cattles'] = json_decode($consumer->number_of_cattle, true);
+         ////// audit log
+        $auditData = array('action_type'=>'1','description'=>'Proposal for Small Biogas Plants','user_type'=>'1');
+        $this->auditTrail($auditData);
+            ///////////
+    
+        return view('backend.common.smallBiogasPlantDisplay', compact('consumer','consumer_log'));
+    }
+
+ public function mediumBiogasListBelow10KW()
+    { 
+
+        $state_id=Auth::user()->state_id;
+        $mediumBiogasData = mediumBiogasPlantBelow10KW::where('state_id',$state_id)->get();
+       
+        return view('backend.common.mediumBiogasListBelow10KW', compact('mediumBiogasData'));
+    }
+public function viewAbove10KW()
+    {
+          $state_id=Auth::user()->state_id;
+
+        $mediumBiogasData = mediumBiogasPlantAbove10KW::where('state_id',$state_id)->get();
+       
+        return view('backend.common.listMediumBiogasAbove10KW', compact('mediumBiogasData'));
+    }
+    public function displayBiogasAbove10KW(Request $request, $id){
+        $id = base64_decode($id);
+        $consumer = mediumBiogasPlantAbove10KW::getById($id);
+        $consumer_log = MediumBiogasPlantAbove10KWLog::getByIdSNALog($id);
+        $consumer['cattles'] = json_decode($consumer['cattles'], true);
+       
+            // $editable = 'disabled';
+        return view('backend.common.mediumBiogasAbove10KWDisplay', compact('consumer','consumer_log'));
+    }
+    public function displayBiogasBelow10KW(Request $request, $id){        
+        $id = base64_decode($id);
+        $consumer_log = MediumPlantBelowLog::getByIdSNALog($id);
+        $consumer = mediumBiogasPlantBelow10KW::getById($id);
+        $consumer['cattles_details'] = json_decode($consumer['cattles_details'], true);
+       
+            // $editable = 'disabled';
+        return view('backend.common.mediumBiogasBelow10KWDisplay', compact('consumer','consumer_log'));
+    }
+
+//sanjeev coding/////
+public function addRemarksSmall(Request $request){
+    $user_id=Auth::user()->id;
+    $data_log=new ConsumerLog();
+    $data_log->user_id=$user_id;
+    $data_log->user_state_id=$request->input('user_state_id')!=NULL?1:0;
+    $data_log->application_id=$request->input('small_plant_id');
+    $data_log->name=$request->input('name')!=NULL?1:0;
+    $data_log->phone=$request->input('phone')!=NULL?1:0;
+    $data_log->email=$request->input('email')!=NULL?1:0;
+    $data_log->category=$request->input('category')!=NULL?1:0;
+    $data_log->state_id=$request->input('state_id')!=NULL?1:0;
+    $data_log->district_id=$request->input('district_id')!=NULL?1:0;
+    $data_log->sub_district_id=$request->input('sub_district_id')!=NULL?1:0;
+    $data_log->block=$request->input('block')!=NULL?1:0;
+    $data_log->village=$request->input('village')!=NULL?1:0;
+    $data_log->localbody_type=$request->input('localbody_type')!=NULL?1:0;
+    $data_log->panchayat=$request->input('panchayat')!=NULL?1:0;
+    $data_log->ward_no=$request->input('ward_no')!=NULL?1:0;
+    $data_log->post=$request->input('post')!=NULL?1:0;
+    $data_log->house_no=$request->input('house_no')!=NULL?1:0;
+    $data_log->toilet_linked=$request->input('toilet_linked')!=NULL?1:0;
+    $data_log->existing_biogas_plant=$request->input('existing_biogas_plant')!=NULL?1:0;
+    $data_log->slurry_filter_unit=$request->input('slurry_filter_unit')!=NULL?1:0;
+    $data_log->cattle_available=$request->input('cattle_available')!=NULL?1:0;
+    $data_log->status=$request->input('status');
+    $data_log->sna_remarks=$request->input('comment');
+    $data_log->save();
+
+    $id=$request->input('small_plant_id');
+    $data = Consumer::find($id);
+    $data->status = $request->input('status');
+    $data->sna_remarks = $request->input('comment');
+    $data->save();
+        ////// audit log
+    $auditData = array('action_type'=>'3','description'=>'Remarks status by SNA ','user_type'=>'1');
+    $this->auditTrail($auditData);
+        ///////////
+    return redirect()->back()->with('status','SNA Updated Successfully');
+// $data=SmallBiogasPlant->find();
+}
+public function saveRemarks(Request $request){
+    $user_id=Auth::user()->id;
+    $id=$request->get('small_biogas_id');
+    $data = Consumer::find($id);
+    $data->status = $request->get('status');
+    $data->mnre_remarks_by_sna = $request->get('mnre_remarks_by_sna');
+    $update=$data->save();
+
+    $data1 = new ConsumerLog();
+    $data1->application_id = $id;
+    $data1->user_id = $user_id;
+    $data1->status = $request->input('status');
+    $data1->mnre_remarks_by_sna = $request->input('mnre_remarks_by_sna');
+    $data1->save();
+    ////// audit log
+    $auditData = array('action_type'=>'3','description'=>'remarks Forwarded to mnre  by SNA','user_type'=>'1');
+    $this->auditTrail($auditData);
+    echo  $id;
+    die; 
+}
+public function addRemarksBelow(Request $request){    
+
+    $user_id=Auth::user()->id;
+    $data_log=new MediumPlantBelowLog();
+    $data_log->user_id=$user_id;
+    $data_log->user_state_id=$request->input('user_state_id')!=NULL?1:0;
+    $data_log->application_id=$request->input('medium_below_plant_id');
+    $data_log->organization_name=$request->input('organization_name')!=NULL?1:0;
+    $data_log->state_id=$request->input('state_id')!=NULL?1:0;
+    $data_log->district_id=$request->input('district_id')!=NULL?1:0;
+    $data_log->sub_district_id=$request->input('sub_district_id')!=NULL?1:0;
+    $data_log->organization_address=$request->input('organization_address')!=NULL?1:0;
+    $data_log->project_name=$request->input('project_name')!=NULL?1:0;
+
+    $data_log->project_address=$request->input('project_address')!=NULL?1:0;
+    $data_log->applications_details=$request->input('applications_details')!=NULL?1:0;
+    $data_log->capacity=$request->input('capacity')!=NULL?1:0;
+    $data_log->manufacturer_name=$request->input('manufacturer_name')!=NULL?1:0;
+    $data_log->required_daily_power=$request->input('required_daily_power')!=NULL?1:0;
+    $data_log->biogas_generation=$request->input('biogas_generation')!=NULL?1:0;
+    $data_log->no_of_plants=$request->input('no_of_plants')!=NULL?1:0;
+    $data_log->cattles_details=$request->input('cattles_details')!=NULL?1:0;
+    $data_log->other_sources=$request->input('other_sources')!=NULL?1:0;
+    $data_log->actual_cost=$request->input('actual_cost')!=NULL?1:0;
+    $data_log->operational_hours=$request->input('operational_hours')!=NULL?1:0;
+    $data_log->project_cost=$request->input('project_cost')!=NULL?1:0;
+    $data_log->amount_of_cfa=$request->input('amount_of_cfa')!=NULL?1:0;
+    $data_log->status=$request->input('status');
+    $data_log->sna_remarks=$request->input('comment');
+    
+    $data_log->category=$request->input('category')!=NULL?1:0;
+    $data_log->caste_certificate=$request->input('caste_certificate')!=NULL?1:0;
+    $data_log->plant_layout=$request->input('plant_layout')!=NULL?1:0;
+    $data_log->land_document=$request->input('land_document')!=NULL?1:0;
+    $data_log->bank_manadate_form=$request->input('bank_manadate_form')!=NULL?1:0;
+    $data_log->save();
+
+    $id=$request->input('medium_below_plant_id');
+    $data = mediumBiogasPlantBelow10KW::find($id);
+    $data->status = $request->input('status');
+    $data->sna_remarks = $request->input('comment');
+    $data->save();
+        ////// audit log
+    $auditData = array('action_type'=>'3','description'=>'Remarks status by SNA For Medium','user_type'=>'1');
+    $this->auditTrail($auditData);
+        ///////////
+    return redirect()->back()->with('status','SNA Status Updated Successfully');
+}
+public function saveBelowRemarks(Request $request){
+    $user_id=Auth::user()->id;
+    $id=$request->get('small_biogas_id');
+    $data = mediumBiogasPlantBelow10KW::find($id);
+    $data->status = $request->get('status');
+    $data->mnre_remarks_by_sna = $request->get('mnre_remarks_by_sna');
+    $update=$data->save();
+
+    $data1 = new MediumPlantBelowLog();
+    $data1->application_id = $id;
+    $data1->user_id = $user_id;
+    $data1->status = $request->input('status');
+    $data1->mnre_remarks_by_sna = $request->input('mnre_remarks_by_sna');
+    $data1->save();
+    ////// audit log
+    $auditData = array('action_type'=>'3','description'=>'remarks Forwarded to mnre  by SNA','user_type'=>'1');
+    $this->auditTrail($auditData);
+    echo  $id;
+    die; 
+}
+public function addRemarksAbove(Request $request){ 
+
+    $user_id=Auth::user()->id;
+    $data_log=new MediumBiogasPlantAbove10KWLog();
+    $data_log->user_id=$user_id;
+    $data_log->beneficiary_address=$request->input('beneficiary_address')!=NULL?1:0;
+    $data_log->user_state_id=$request->input('user_state_id')!=NULL?1:0;
+    $data_log->application_id=$request->input('medium_above_plant_id');
+    $data_log->beneficiary_name=$request->input('beneficiary_name')!=NULL?1:0;
+    $data_log->state_id=$request->input('state_id')!=NULL?1:0;
+    $data_log->district_id=$request->input('district_id')!=NULL?1:0;
+    $data_log->sub_district_id=$request->input('sub_district_id')!=NULL?1:0;
+    $data_log->gps=$request->input('gps')!=NULL?1:0;
+    $data_log->contact_number=$request->input('contact_number')!=NULL?1:0;
+
+    $data_log->category=$request->input('category')!=NULL?1:0;
+    $data_log->generated_power=$request->input('generated_power')!=NULL?1:0;
+    $data_log->required_biogas=$request->input('required_biogas')!=NULL?1:0;
+    $data_log->plant_size=$request->input('plant_size')!=NULL?1:0;
+    $data_log->agricultural_waste=$request->input('agricultural_waste')!=NULL?1:0;
+    $data_log->raw_material_file=$request->input('raw_material_file')!=NULL?1:0;
+    $data_log->latrine_attached_no=$request->input('latrine_attached_no')!=NULL?1:0;
+    $data_log->users_no=$request->input('users_no')!=NULL?1:0;
+    $data_log->land_for_plant=$request->input('land_for_plant')!=NULL?1:0;
+    $data_log->commissioning_procurement_detail=$request->input('commissioning_procurement_detail')!=NULL?1:0;
+    $data_log->quantum_power=$request->input('quantum_power')!=NULL?1:0;
+
+    $data_log->power_documents=$request->input('power_documents')!=NULL?1:0;
+    $data_log->engine_type=$request->input('engine_type')!=NULL?1:0;
+    $data_log->plant_cost=$request->input('plant_cost')!=NULL?1:0;
+    $data_log->manure_management=$request->input('manure_management')!=NULL?1:0;
+    $data_log->maintenance_funds=$request->input('maintenance_funds')!=NULL?1:0;
+    $data_log->undertaking_nodal_ajency=$request->input('undertaking_nodal_ajency')!=NULL?1:0;
+    $data_log->mechanism_to_transfer=$request->input('mechanism_to_transfer')!=NULL?1:0;
+    $data_log->project_information=$request->input('project_information')!=NULL?1:0;
+    $data_log->undertaking=$request->input('undertaking')!=NULL?1:0;
+     $data_log->state_agency_name=$request->input('state_agency_name')!=NULL?1:0;
+
+      $data_log->cattles=$request->input('cattles')!=NULL?1:0;
+       $data_log->other_sources=$request->input('other_sources')!=NULL?1:0;
+        $data_log->biogas_engine_file=$request->input('biogas_engine_file')!=NULL?1:0;
+         $data_log->project_funding=$request->input('project_funding')!=NULL?1:0;
+          $data_log->engine_capacity=$request->input('engine_capacity')!=NULL?1:0;
+          $data_log->electricity_cost=$request->input('electricity_cost')!=NULL?1:0;
+
+          $data_log->category=$request->input('category')!=NULL?1:0;
+    $data_log->caste_certificate=$request->input('caste_certificate')!=NULL?1:0;
+    $data_log->plant_layout=$request->input('plant_layout')!=NULL?1:0;
+    $data_log->land_document=$request->input('land_document')!=NULL?1:0;
+    $data_log->bank_manadate_form=$request->input('bank_manadate_form')!=NULL?1:0;
+         
+
+    
+
+    $data_log->status=$request->input('status');
+    $data_log->sna_remarks=$request->input('comment');
+    $data_log->save();
+
+    $id=$request->input('medium_above_plant_id');
+    $data = mediumBiogasPlantAbove10KW::find($id);
+    $data->status = $request->input('status');
+    $data->sna_remarks = $request->input('comment');
+    $data->save();
+        ////// audit log
+    $auditData = array('action_type'=>'3','description'=>'Remarks status by SNA For Medium','user_type'=>'1');
+    $this->auditTrail($auditData);
+        ///////////
+    return redirect()->back()->with('status','SNA Status Updated Successfully');
+}
+public function saveAboveRemarks(Request $request){
+    $user_id=Auth::user()->id;
+     $id=$request->get('small_biogas_id');
+    $data = mediumBiogasPlantAbove10KW::find($id);
+    $data->status = $request->get('status');
+    $data->mnre_remarks_by_sna = $request->get('mnre_remarks_by_sna');
+    $update=$data->save();
+
+    $data1 = new MediumBiogasPlantAbove10KWLog();
+    $data1->application_id = $id;
+    $data1->user_id = $user_id;
+    $data1->status = $request->input('status');
+    $data1->mnre_remarks_by_sna = $request->input('mnre_remarks_by_sna');
+    $data1->save();
+    ////// audit log
+    $auditData = array('action_type'=>'3','description'=>'remarks Forwarded to mnre  by SNA','user_type'=>'1');
+    $this->auditTrail($auditData);
+    echo  $id;
+    die; 
+}
+public function smallBiogasStatusApplication(Request $request,$type){
+        if($type=='rejected')
+        {
+          $status=3;  
+        }
+
+       $state = NULL;  $customer_type = NULL; $filters=[];
+        // $consumers = Consumer::getAll($state, $status, $priority);
+        if($request->isMethod('post')){
+            if(!empty($request->filter['state']) && $request->filter['state'] != 'All') $state = $request->filter['state'];
+            $filters = $request->filter;
+        }
+
+        $user_state_id = Auth::user()->state_id;
+        $query = Consumer::select('consumers.*','states.name as state_name')
+                    ->join('states','states.code','consumers.state_id');
+        switch($status){
+            case '1': $query->where('consumers.status', 1); break;
+            case '2': $query->where('consumers.status', 2); break;
+            case '3': $query->where('consumers.status', 3); break;
+            case '4': $query->where('consumers.status', 4); break;
+            case '0': $query->where('consumers.status', 0); break;
+        }
+            $query->where('consumers.final_submission', '1');
+
+        if($user_state_id != '')
+            { 
+            $query->where('consumers.state_id', $user_state_id);
+        }
+        
+        $query->orderby('consumers.updated_at', 'DESC');
+        $smallBiogasData=$query->get();  
+         $states = State::All();
+        return view('backend.common.smallBiogasApplicationStatusList', compact('smallBiogasData','states','filters'));
+}
+public function mediumUpto10KWBiogasStatusApplication(Request $request,$type){
+        if($type=='rejected')
+        {
+          $status=3;  
+        }
+
+       $state = NULL;  $customer_type = NULL; $filters=[];
+       
+        if($request->isMethod('post')){
+            if(!empty($request->filter['state']) && $request->filter['state'] != 'All') $state = $request->filter['state'];
+            $filters = $request->filter;
+        }
+
+        $user_state_id = Auth::user()->state_id;
+        $state_id=Auth::user()->state_id;
+        $query = mediumBiogasPlantBelow10KW::select('medium_plant_upto10.*','states.name as state_name')
+                    ->join('states','states.code','medium_plant_upto10.state_id');
+        switch($status){
+            case '1': $query->where('medium_plant_upto10.status', 1); break;
+            case '2': $query->where('medium_plant_upto10.status', 2); break;
+            case '3': $query->where('medium_plant_upto10.status', 3); break;
+            case '4': $query->where('medium_plant_upto10.status', 4); break;
+            case '0': $query->where('medium_plant_upto10.status', 0); break;
+        }
+            $query->where('medium_plant_upto10.final_submission', '1');
+
+        if($user_state_id != '')
+            { 
+            $query->where('medium_plant_upto10.state_id', $user_state_id);
+        }
+        
+         $query->orderby('medium_plant_upto10.updated_date', 'DESC');
+         $mediumBiogasData=$query->get();  
+         $states = State::All();
+
+        return view('backend.common.mediumBelowBiogasApplicationStatusList', compact('mediumBiogasData','states','filters'));
+}
+public function mediumAbove10KWBiogasStatusApplication(Request $request,$type){
+        if($type=='rejected')
+        {
+          $status=3;  
+        }
+
+       $state = NULL;  $customer_type = NULL; $filters=[];
+       
+        if($request->isMethod('post')){
+            if(!empty($request->filter['state']) && $request->filter['state'] != 'All') $state = $request->filter['state'];
+            $filters = $request->filter;
+        }
+
+        $user_state_id = Auth::user()->state_id;
+        $state_id=Auth::user()->state_id;
+        $query = mediumBiogasPlantAbove10KW::select('medium_plant_above10.*','states.name as state_name')
+                    ->join('states','states.code','medium_plant_above10.state_id');
+        switch($status){
+            case '1': $query->where('medium_plant_above10.status', 1); break;
+            case '2': $query->where('medium_plant_above10.status', 2); break;
+            case '3': $query->where('medium_plant_above10.status', 3); break;
+            case '4': $query->where('medium_plant_above10.status', 4); break;
+            case '0': $query->where('medium_plant_above10.status', 0); break;
+        }
+            $query->where('medium_plant_above10.final_submission', '1');
+
+        if($user_state_id != '')
+            { 
+            $query->where('medium_plant_above10.state_id', $user_state_id);
+        }
+        
+         $query->orderby('medium_plant_above10.updated_at', 'DESC');
+         $mediumBiogasData=$query->get();  
+         $states = State::All();
+
+        return view('backend.common.mediumAboveBiogasApplicationStatusList', compact('mediumBiogasData','states','filters'));
+}
+public function beneficiaryList(Request $request)
+{
+    $state = NULL; $status = NULL; $filters=[];
+    if($request->isMethod('post')){
+        if(!empty($request->filter['state'])) $state = $request->filter['state'];
+        if(!empty($request->filter['status'])) $status = $request->filter['status'];
+        $filters = $request->filter;
+    }
+    $beneficiaries = Beneficiary::getAll($state, $status);
+    $states = State::all();
+    /*************************Audit Trail Start**********************************/
+    $auditData = array('action_type'=>'1','description'=>'User Viewed beneficary List','user_type'=>'1');
+    $this->auditTrail($auditData);
+    /*************************Audit Trail Start**********************************/
+    return view('backend.common.beneficiaryList', compact('beneficiaries','states','filters'));
+}
+public function viewSmallBiogasOldList(Request $request)
+{
+    $state = NULL; $status = NULL; $customer_type = NULL; $filters=[];
+
+        // $consumers = Consumer::getAll($state, $status, $priority);
+    if($request->isMethod('post')){        
+        if(!empty($request->filter['state']) && $request->filter['state'] != 'All') $state = $request->filter['state'];
+        if($request->filter['status']!=NULL) $status = $request->filter['status'];
+        if(!empty($request->filter['customer_type'])) $customer_type = $request->filter['customer_type'];
+        $filters = $request->filter;
+    }
+
+    $states = State::All();
+    /*************************Audit Trail Start**********************************/
+    $auditData = array('action_type'=>'1','description'=>'User Viewed consumer List  ','user_type'=>'1');
+    $this->auditTrail($auditData);
+    /*************************Audit Trail Start**********************************/
+    $smallBiogasData = Consumer::getSmallBiogasDataOld($state, $status, $customer_type);         
+    return view('backend.common.viewSmallBiogasList', compact('smallBiogasData','states','filters'));
+}
+public function viewPopupSmallBiogasList(Request $request){
+        $user_id=Auth::user()->id;
+        $ids=$request->get('ids');
+
+        $data = Consumer::getSmallBiogasDataReportPrivew($ids);
+
+        $html="";
+
+        foreach($data as $value)
+        { 
+            if($value['status'] == '1')
+            {
+             $status='<span style="color:green">Verified</span>';
+            }
+            elseif($value['status'] == '2')
+            {
+            $status='<span style="color: #9b35ce;">Partial Approved</span>';
+            }
+            elseif($value['status'] == '3')
+            {
+             $status='<span style="color:red">Rejected</span>';
+            }
+            elseif($value['status'] == '4'){
+            $status='<span style="color:blue">Forwarded</span>';
+            }
+            else{
+            $status='<span>Pending</span>';
+         }  
+         $localbody_type=$value['localbody_type']=1?'RURAL':'URBAN';   
+         $toilet_linked=$value['toilet_linked']=1?'Yes':'No';   
+         $existing_biogas_plant=$value['existing_biogas_plant']=1?'Yes':'No';   
+         $lpg_connection=$value['lpg_connection']=1?'Yes':'No';   
+         $slurry_filter_unit=$value['slurry_filter_unit']=1?'Yes':'No';  
+         $purpose_biogas=$value['purpose_biogas']=1?'Cooking':'Lightening'; 
+         $number_of_cattle=$value['number_of_cattle']=1?'Yes':'No';      
+
+        $html.="<table class='table' style='background-color:#f1f1f1;'><tbody>";
+        $html.="<tr><td>Application ID: <b>".$value['consumer_id']."</b></td><td>Status:  ".$status."</td></tr>";
+        $html.="<tr><td colspan='2'>SNA Remarks: ".$value['sna_remarks']."</td></tr>";
+        $html.="<tr><td colspan='2'>Forword to MNRE  Remarks: ".$value['mnre_remarks_by_sna']."</td></tr>";
+        $html.="<tr><td>Name</td><td>".$value['name']."</td></tr>";
+        $html.="<tr><td>Contact Number</td><td>".$value['phone']."</td></tr>";
+        $html.="<tr><td>Email</td><td>".$value['email']."</td></tr>";
+        $html.="<tr><td colspan='2'>Address Details</td></tr>";
+        $html.="<tr><td>House No.and Name</td><td>".$value['house_no']."</td></tr>";
+        if($value['ward_no']!="")
+        $html.="<tr><td>Ward No</td><td>".$value['ward_name']."</td></tr>";
+        $html.="<tr><td>Panchayat / Municipal Corporation</td><td>".$value['localbody_name']."</td></tr>";
+        $html.="<tr><td>Village / Area</td><td>".$value['village_name']."</td></tr>";
+        $html.="<tr><td>Localbody Type</td><td>".$localbody_type."</td></tr>";
+        $html.="<tr><td>Block</td><td>".$value['blocks_name']."</td></tr>";
+        $html.="<tr><td>Sub District</td><td>".$value['sub_districts_name']."</td></tr>";
+        $html.="<tr><td>District</td><td>".$value['district_name']."</td></tr>";
+        $html.="<tr><td>State</td><td>".$value['state_name']."</td></tr>";
+        $html.="<tr><td>Other Details</td><td></td></tr>";
+        $html.="<tr><td>Do you require toilet linked biogas plants?</td><td>".$toilet_linked."</td></tr>";
+        $html.="<tr><td>Do you already have a biogas plant installed?</td><td>".$existing_biogas_plant."</td></tr>";
+        $html.="<tr><td>Interested in taking loan from bank? </td><td>".$value['bank_loan']."</td></tr>";
+        $html.="<tr><td>Has LPG connection?</td><td>".$lpg_connection."</td></tr>";
+        $html.="<tr><td>Intrested in biogas for..</td><td>".$purpose_biogas."</td></tr>";
+        $html.="<tr><td>Do you require biogas slurry filter unit?</td><td>".$slurry_filter_unit."</td></tr>";
+        $html.="<tr><td>Number of cattle available </td><td>".$number_of_cattle."</td></tr>";
+        $html.="<tr><td>Comment</td><td>".$value['comment']."</td></tr>";
+        $html.="</tbody></table> <div style='margin-top:45px; line-height:45px; background-color:#ffffff'></div>";
+
+    }
+  echo $html;
+  die; 
+}
+public function viewSmallBiogasList(Request $request)
+{
+    $state = NULL; $status = NULL; $customer_type = NULL; $filters=[];
+
+        // $consumers = Consumer::getAll($state, $status, $priority);
+    if($request->isMethod('post')){        
+        if(!empty($request->filter['state']) && $request->filter['state'] != 'All') $state = $request->filter['state'];
+        if($request->filter['status']!=NULL) $status = $request->filter['status'];
+        if(!empty($request->filter['customer_type'])) $customer_type = $request->filter['customer_type'];
+        $filters = $request->filter;
+    }
+
+    $states = State::All();
+    /*************************Audit Trail Start**********************************/
+    $auditData = array('action_type'=>'1','description'=>'User Viewed consumer List  ','user_type'=>'1');
+    $this->auditTrail($auditData);
+    /*************************Audit Trail Start**********************************/
+    $smallBiogasData = Consumer::getSmallBiogasData($state, $status, $customer_type);
+        //getSmallBiogasData y function model m bnaya hai 
+    return view('backend.common.viewSmallBiogasList', compact('smallBiogasData','states','filters'));
+}
+
+public function viewMediumBiogasUpto10kwList(Request $request){
+$user_state_id = Auth::user()->state_id;
+ $state = NULL; $status = NULL;$filters=[];
+
+        // $consumers = Consumer::getAll($state, $status, $priority);
+    if($request->isMethod('post')){
+        if(!empty($request->filter['state']) && $request->filter['state'] != 'All') $state = $request->filter['state'];
+        if($request->filter['status']!=NULL) $status = $request->filter['status'];
+        $filters = $request->filter;
+    }
+    $states = State::All();
+    /*************************Audit Trail Start**********************************/
+    $auditData = array('action_type'=>'1','description'=>'User Viewed consumer List','user_type'=>'1');
+    $this->auditTrail($auditData);
+    /*************************Audit Trail Start**********************************/
+ $mediumBiogasData = mediumBiogasPlantBelow10KW::select('medium_plant_upto10.*','states.name as state_name')
+                    ->leftjoin('states','states.code','=','medium_plant_upto10.state_id');
+        switch($status){
+            case '0': $mediumBiogasData->where('medium_plant_upto10.status', 0); break;
+            case '1': $mediumBiogasData->where('medium_plant_upto10.status', 1); break;
+            case '2': $mediumBiogasData->where('medium_plant_upto10.status', 2); break;
+            case '3': $mediumBiogasData->where('medium_plant_upto10.status', 3); break;
+            case '4': $mediumBiogasData->where('medium_plant_upto10.status', 4); break;
+        }
+        if($state !== null)
+            $mediumBiogasData->where('medium_plant_upto10.state_id', $state);
+
+            if($user_state_id != '')
+            { 
+            $mediumBiogasData->where('medium_plant_upto10.state_id', $user_state_id);
+        }
+
+           $mediumBiogasData->where('medium_plant_upto10.final_submission', '1');
+         $mediumBiogasData->orderBy("medium_plant_upto10.id",'DESC');
+        $mediumBiogasData = $mediumBiogasData->get();
+ return view('backend.common.viewMediumBiogasListBelow10KW', compact('mediumBiogasData','states','filters'));
+}
+public function viewMediumBiogasAbove10kwList(Request $request){
+    $user_state_id = Auth::user()->state_id;   
+
+$state = NULL; $status = NULL;$filters=[];
+
+        
+    if($request->isMethod('post')){
+        if(!empty($request->filter['state']) && $request->filter['state'] != 'All') $state = $request->filter['state'];
+        if($request->filter['status']!=NULL) $status = $request->filter['status'];
+        $filters = $request->filter;
+    }
+    $states = State::All();
+    /*************************Audit Trail Start**********************************/
+    $auditData = array('action_type'=>'1','description'=>'User Viewed consumer List','user_type'=>'1');
+    $this->auditTrail($auditData);
+    /*************************Audit Trail Start**********************************/
+ $mediumBiogasData = mediumBiogasPlantAbove10KW::select('medium_plant_above10.*','states.name as state_name')
+                    ->leftjoin('states','states.code','=','medium_plant_above10.state_id');
+        switch($status){
+            case '0': $mediumBiogasData->where('medium_plant_above10.status', 0); break;
+            case '1': $mediumBiogasData->where('medium_plant_above10.status', 1); break;
+            case '2': $mediumBiogasData->where('medium_plant_above10.status', 2); break;
+            case '3': $mediumBiogasData->where('medium_plant_above10.status', 3); break;
+            case '4': $mediumBiogasData->where('medium_plant_above10.status', 4); break;
+        }
+        if($state !== null)
+            $mediumBiogasData->where('medium_plant_above10.state_id', $state);
+
+        if($user_state_id != '')
+            { 
+            $mediumBiogasData->where('medium_plant_above10.state_id', $user_state_id);
+        }
+
+            $mediumBiogasData->where('medium_plant_above10.final_submission', '1');
+            $mediumBiogasData->orderBy("medium_plant_above10.id",'DESC');
+            $mediumBiogasData = $mediumBiogasData->get();
+        return view('backend.common.viewListMediumBiogasAbove10KW', compact('mediumBiogasData','states','filters'));
+    }
+   public function viewPopupMediumBiogasAbove10List(Request $request){
+        $user_id=Auth::user()->id;
+        $ids=$request->get('ids');
+        $data = mediumBiogasPlantAbove10KW::getMediumAboveReportPrivew($ids);
+       
+        $html="";
+        foreach($data as $value)
+        { 
+            if($value['status'] == '1')
+            {
+             $status='<span style="color:green">Verified</span>';
+            }
+            elseif($value['status'] == '2')
+            {
+            $status='<span style="color: #9b35ce;">Partial Approved</span>';
+            }
+            elseif($value['status'] == '3')
+            {
+             $status='<span style="color:red">Rejected</span>';
+            }
+            elseif($value['status'] == '4'){
+            $status='<span style="color:blue">Forwarded</span>';
+            }
+            else{
+            $status='<span>Pending</span>';
+         }  
+          $category=$value['category'];
+          switch($category){
+            case 'A': $category='General/SC/ST/Others';  break;
+            case 'B': $category='Private'; break;
+            case 'C': $category='Government'; break;
+            case 'D': $category='Public Organization'; break;
+            case 'Others': $category='Others'; break;
+        }
+        $cattles = json_decode($value['cattles']);
+        $other_sources = json_decode($value['other_sources']);
+    
+
+        $html.="<table class='table' style='background-color:#f1f1f1;'><tbody>";
+        $html.="<tr><td>Application Id: <b>".$value['application_id']."</b></td><td>Status:  ".$status."</td></tr>";
+        $html.="<tr><td colspan='2'>SNA Remarks: ".$value['sna_remarks']."</td></tr>";
+        $html.="<tr><td colspan='2'>Forword to mnre Remarks: ".$value['mnre_remarks_by_sna']."</td></tr>";
+        $html.="<tr><td>Beneficiary name</td><td>".$value['beneficiary_name']."</td></tr>";
+        $html.="<tr><td>Beneficiary Address</td><td>".$value['beneficiary_address']."</td></tr>";
+        $html.="<tr><td>State</td><td>".$value['state_name']."</td></tr>";
+        $html.="<tr><td>District</td><td>".$value['district_name']."</td></tr>";
+        $html.="<tr><td>Sub District</td><td>".$value['sub_district_name']."</td></tr>";
+        $html.="<tr><td>GPS of Plant site</td><td>".$value['gps']."</td></tr>";
+      
+        $html.="<tr><td>Contact Number of Plant site</td><td>".$value['contact_number']."</td></tr>";
+        $html.="<tr><td>Name of address of the State Agency/BDTC who propose to undertake the work</td><td>".$value['state_agency_name']."</td></tr>";
+        $html.="<tr><td>Category</td><td>".$category."</td></tr>";
+        $html.="<tr><td>Proposed use of generated power with detailed configuration</td><td>".$value['generated_power']."</td></tr>";
+        $html.="<tr><td>Mode of use and total requirement of power (kWh/day)/total requirements of biogas (cu.m.per day)</td><td>".$value['required_biogas']."</td></tr>";
+        $html.="<tr><td>Proposed size of Biogas plant (m3)</td><td>".$value['plant_size']."</td></tr>";
+        $html.="<tr><td>Available population of cattle</td><td>".' Number of Adults '.$cattles->adults.', Number of cattles smaller than 5 yrs '.$cattles->small.', Total number of dung in kg '.$cattles->dug_in_kg."</td></tr>";
+        $html.="<tr><td>Any other source of waste like goats, pigs, poultry dairy effluent , food & kitchen , Agro/ Food processing waste etc</td><td>".$value['other_sources']."</td></tr>";
+        $html.="<tr><td>Contact Number of Plant site</td><td>".$value['contact_number']."</td></tr>";
+        
+        $html.="<tr><td>Agricultural waste (in kg)</td><td>".$value['agricultural_waste']."</td></tr>";
+        $html.="<tr><td>Upload file consisting of details of each raw material</td><td><a
+                                    href='preview-docs-beneficiary/BiogasAbove10KW/".$value['raw_material_file']."''>View</a></td></tr>";
+        $html.="<tr><td>Number of latrine attached</td><td>".$value['latrine_attached_no']."</td></tr>";
+        $html.="<tr><td>Number of users</td><td>".$value['users_no']."</td></tr>";
+        $html.="<tr><td>Availability of land for proposed biogas plant and housing generator</td><td>".$value['land_for_plant']."</td></tr>";
+
+         $html.="<tr><td>Upload Procurement and commissioning details</td><td><a
+                                    href='preview-docs-beneficiary/BiogasAbove10KW/".$value['commissioning_procurement_detail']."'>View</a></td></tr>";
+        $html.="<tr><td>Estimated quantum of power to be generated through biogas plant, keeping in view the minimum 10 hours daily operation of the proposed power plant entirely based on Biogas generation</td><td>".$value['quantum_power']."</td></tr>";
+         $html.="<tr><td>Proposed electrical load distribution with biogas power plant</td><td><a
+                                    href='preview-docs-beneficiary/BiogasAbove10KW/".$value['power_documents']."'>View</a></td></tr>";
+        $html.="<tr><td>Types of engine proposed for power generation</td><td>".$value['engine_type']."</td></tr>";
+        $html.="<tr><td>Capacity of engine/dual fuel (used with bio fuel only)/Biogas micro turbines etc. (in kVA)</td><td>".$value['engine_capacity']."</td></tr>";
+         $html.="<tr><td>Upload cost of 100% biogas engine or dual fuel engine, coupled with Genset, associated Central panel and power room etc and cost of internal transmission system used for electrification.</td><td><a
+                                    href='preview-docs-beneficiary/BiogasAbove10KW/".$value['biogas_engine_file']."'>View</a></td></tr>";
+        $html.="<tr><td>Cost of proposed biogas plant (in Rs)</td><td>".$value['plant_cost']."</td></tr>";
+        $html.="<tr><td>Manure Management and Handling system including safe and neat disposal for sale of Bio-manure</td><td>".$value['manure_management']."</td></tr>";
+        $html.="<tr><td>Approximate cost of electricity may be generated through Biogas (kWh/ day)</td><td>".$value['electricity_cost']."</td></tr>";
+         $html.="<tr><td>Upload details of own funds, bank loan, central finance assistance and total cost.</td><td><a
+                                    href='preview-docs-beneficiary/BiogasAbove10KW/".$value['project_funding']."'>View</a></td></tr>";
+        $html.="<tr><td>Source of funds for meeting operation and maintenance cost of system</td><td>".$value['maintenance_funds']."</td></tr>";
+         $html.="<tr><td>An undertaking to this effect from agency for procurement installation, operation and maintenance of the system on regular basis.</td><td><a
+                                    href='preview-docs-beneficiary/BiogasAbove10KW/".$value['undertaking_nodal_ajency']."'>View</a></td></tr>";
+        $html.="<tr><td>Mechanism to transfer the power plant to user / panchayat/ Society/ Entrepreneur etc. by SNA/SND/BDTC after specific period if applicable for the project proposal</td><td>".$value['mechanism_to_transfer']."</td></tr>";
+        $html.="<tr><td>Any other information regarding the project</td><td>".$value['project_information']."</td></tr>";
+        $html.="<tr><td>Upload Undertaking on Non- Judical Stamp/e -Stamp paper</td><td><a
+                                    href='preview-docs-beneficiary/BiogasAbove10KW/".$value['undertaking']."'>View</a></td></tr>";
+        $html.="</tbody></table> <div style='margin-top:45px; line-height:45px; background-color:#ffffff'></div>";
+    }
+  echo $html;
+  die; 
+    }  
+    public function viewPopupMediumBiogasUpto10List(Request $request){
+   $user_id=Auth::user()->id;
+        $ids=$request->get('ids');
+        $data = mediumBiogasPlantBelow10KW::getMediumBelowReportPrivew($ids);
+       
+        $html="";
+        foreach($data as $value)
+        { 
+            if($value['status'] == '1')
+            {
+             $status='<span style="color:green">Verified</span>';
+            }
+            elseif($value['status'] == '2')
+            {
+            $status='<span style="color: #9b35ce;">Partial Approved</span>';
+            }
+            elseif($value['status'] == '3')
+            {
+             $status='<span style="color:red">Rejected</span>';
+            }
+            elseif($value['status'] == '4'){
+            $status='<span style="color:blue">Forwarded</span>';
+            }
+            else{
+            $status='<span>Pending</span>';
+         }
+             $cattles_details = json_decode($value['cattles_details']);
+             $other_sources = json_decode($value['other_sources']);
+
+        $html.="<table class='table' style='background-color:#f1f1f1;'><tbody>";
+        $html.="<tr><td>Application Id: <b>".$value['application_id']."</b></td><td>Status:  ".$status."</td></tr>";
+        $html.="<tr><td colspan='2'>SNA Remarks: ".$value['sna_remarks']."</td></tr>";
+        $html.="<tr><td colspan='2'>Forword to mnre Remarks: ".$value['mnre_remarks_by_sna']."</td></tr>";
+        $html.="<tr><td>
+Name of state Govt. Nodal Deptt. / Nodal Agency / BDTC/ KVIC other Approved Organization</td><td>".$value['organization_name']."</td></tr>";
+        $html.="<tr><td>Address of state Govt. Nodal Deptt./Nodal Agency/BDTC/ KVIC other Approved Organization</td><td>".$value['organization_address']."</td></tr>";
+        $html.="<tr><td>Name of project executing organization/agency (if other than SNA/SND./BDTC/ KVIC)</td><td>".$value['project_name']."</td></tr>";
+          $html.="<tr><td>State</td><td>".$value['state_name']."</td></tr>";
+          $html.="<tr><td>District</td><td>".$value['district_name']."</td></tr>";
+          $html.="<tr><td>Sub District</td><td>".$value['sub_district_name']."</td></tr>";
+        $html.="<tr><td>Address of project executing organization/agency (if other than SNA/SND./BDTC/ KVIC)</td><td>".$value['project_address']."</td></tr>";
+        $html.="<tr><td>Details of site indicating location and address with expected load and use of electricity or biogas for thermal applications</td><td>".$value['applications_details']."</td></tr>";
+        $html.="<tr><td>Capacity of biogas plant (cubic meter per day/per hour)</td><td>".$value['capacity']."</td></tr>";
+        $html.="<tr><td>Mention details of cattles</td><td>".' Adult:'. $cattles_details->age.' Age:'.$cattles_details->age.' Weight:'.$cattles_details->weight."</td></tr>";
+        $html.="<tr><td>Any other source of waste (goats, pigs, poultry diary effluent, food, kitchen, Agro/ Food processing waste etc.)</td><td>".$value['other_sources']."</td></tr>";
+        $html.="<tr><td>Name of manufacturer/supplier and cost of 100% biogas engines, DG-Genset and associated control panel etc')</td><td>".$value['manufacturer_name']."</td></tr>";
+        $html.="<tr><td>Required daily demand /power in KWh/day')</td><td>".$value['required_daily_power']."</td></tr>";
+        $html.="<tr><td>Required amount of biogas generation daily( in cubic metre) including cooking/ heating/cooling etc.(Kcal requirement per day for thermal energy applications)</td><td>".$value['biogas_generation']."</td></tr>";
+        $html.="<tr><td>No. of biogas plants units with capacity of each cubic metre proposed</td><td>".$value['no_of_plants']."</td></tr>";
+        
+        $html.="<tr><td>Estimated actual cost worked out by concerned user agency /manufacturer and verified by concerned SND / SNA / KVIC /BDTC etc</td><td>".$value['operational_hours']."</td></tr>";
+        $html.="<tr><td>Do you already have a biogas plant installed?</td><td>".$value['operational_hours']."</td></tr>";
+        $html.="<tr><td>Proposed operational hours per day entirely based on Biogas (100% biogas utilization basis)</td><td>".$value['actual_cost']."</td></tr>";
+        $html.="<tr><td>Total estimated project cost (in Rs.)</td><td>".$value['project_cost']."</td></tr>";
+        $html.="<tr><td>Amount of CFA worked out as per the approved rates and norms of scheme of BPGTP (in Rs.)</td><td>".$value['amount_of_cfa']."</td></tr>";
+        $html.="<tr><td>Upload Undertaking on Non- Judical Stamp/e -Stamp paper</td><td><a
+                                    href='preview-docs-beneficiary/BioDocument/".$value['undertaking']."'>View</a></td></tr>";
+        
+        $html.="</tbody></table> <div style='margin-top:45px; line-height:45px; background-color:#ffffff'></div>";
+    }
+  echo $html;
+  die;
+    }
+}

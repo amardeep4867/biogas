@@ -1,0 +1,64 @@
+.dashbord_tab .nav-pills.nav-justified .nav-link{background-color: #efefef;    padding: 10px;border-radius: 0; color: #000000; border-top: 5px solid #dedede !important;}
+  .dashbord_tab .nav-pills.nav-justified .nav-link.active{background-color: #ffffff; border-radius: 0;     color: #0982b5; border-top: 5px solid #0982b5 !important;}
+  .dashbord_tab  .tab-content.dshbrd_tab_data{background-color: #ffffff;}
+  .dashbord_tab .nav-pills.nav-justified .nav-link img{width: 45px;}
+  .dashbord_tab .nav-pills.nav-justified .nav-link.active .black{display: none!important;}
+  .dashbord_tab .nav-pills.nav-justified .nav-link.active .color{display: block!important;}
+  .dashbord_tab .nav-pills.nav-justified .nav-link .color{display: none!important;}
+  .dashbord_tab .nav-pills.nav-justified .nav-link .black{display: block!important;}
+  .dashbord_tab .nav-pills.nav-justified .nav-link h5{ padding-left: 25px; font-size: 16pt;}
+  .dashbord_tab .dashboard .dashbord_blocks .info-card h6 {min-height: auto;line-height: 22px;}
+  .dashbord_tab .dashbord_blocks .card-body { min-height: auto; }
+  .dashbord_tab .dashboard .dashbord_blocks .sales-card .card-icon.card1 {color: #f97e00;padding-right: 25px;} 
+  .dashbord_tab .dashbord_blocks .card {margin-bottom: 20px;}
+  .dashbord_tab .dashbord_blocks .number_stng {font-size: 30px;     text-align: center;}
+  .dashbord_tab .instltn_info{background: #ffffff;padding: 15px;box-shadow: 0 0 15px #00000024; border-radius: 6px; padding-bottom: 5px; border: 1px solid #dedede;}
+  .dashbord_tab .dashbord_blocks .card-body .card-icon.all_info{font-size: 30px; color: #f97e00!important;     position: absolute;  right: 15px; padding-top: 10px;}
+  .dashbord_tab .dashboard .dashbord_blocks .info-card h6 {padding-right: 0;}
+  .dashbord_tab .dashboard .plantlist .dashbord_blocks .info-card h6{    min-height: 28px;}
+  .biogas_plant{ padding: 0 25px;}
+  /* .sidebar{
+    /* background-color: #ffffff!important; background: #ffffff!important; 
+    background: rgb(220, 209, 252);
+      background: linear-gradient(90deg, rgb(220, 209, 252) 0%, rgb(255, 255, 255) 100%);
+      background: -moz-linear-gradient(90deg, rgb(220, 209, 252) 0%, rgb(255, 255, 255) 100%);
+      background: -webkit-linear-gradient(90deg, hsl(255, 88%, 90%) 0%, rgb(255, 255, 255) 100%);
+      filter: progid: DXImageTransform.Microsoft.gradient( startColorstr="#F6D5F7", endColorstr="#FBE9D7", GradientType=1 );
+  
+  } */
+  
+  /* img.bio_img_sidebar {display: none;} */
+  /* .header {background-color: #012970!important;} */
+  /* .sidebar-nav .nav-link:hover {background: #cfe0ff;}
+  .sidebar-nav .nav-link i {color: #012970;}
+  .sidebar-nav .nav-link {color: #012970;} */
+  /* .footer_nav.bg-dark {background: #012970 !important;} */
+  .dashbord_tab .dashboard .plantlist .dashbord_blocks .info-card .card-body {padding: 10px 10px 10px 10px;}
+  .dashbord_tab .dashbord_blocks .card-body {padding: 37px 10px 37px 20px;}
+  .mnre_login.dashbord_tab #new_schemes .biogas_plant .dashbord_blocks .card-body {
+    padding: 65px 10px 65px 20px;
+}
+  @media only screen and (min-width: 1440px) and (max-width: 1800px){
+    .dashbord_tab .dashbord_blocks .card-body {padding: 15px 10px 15px 10px;}
+    
+    .dashbord_tab .dashbord_blocks .card-body.d-flex{ display: block !important;}
+    .dashbord_tab .dashbord_blocks .card-body .card-icon.all_info{top:20px;}
+    .dashbord_tab .dashboard .dashbord_blocks .sales-card .card-icon.card1 {position: relative; padding-right: 0;}
+    .dashbord_tab .dashbord_blocks .number_stng {text-align: left;}
+  }
+  @media only screen and (min-width: 1024px) and (max-width: 1280px){
+    .biogas_plant{margin-bottom: 25px;}
+  }
+  @media only screen and (min-width: 320px) and (max-width: 1023px){
+    .biogas_plant{margin-bottom: 25px;}
+  }
+  
+  @media only screen and (min-width: 320px) and (max-width: 500px){
+    .dashbord_tab .dashbord_blocks .card-body {padding: 15px 10px 15px 10px;}
+    .dashbord_tab .dashbord_blocks .card-body .card-icon.all_info{top:20px;}
+    .dashbord_tab .dashbord_blocks .card-body.d-flex{ display: block !important;}
+    .dashbord_tab .dashboard .dashbord_blocks .sales-card .card-icon.card1 {position: relative; padding-right: 0;}
+    .dashbord_tab .dashbord_blocks .number_stng {text-align: left;}
+  }
+
+  
